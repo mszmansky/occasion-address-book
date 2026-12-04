@@ -3236,10 +3236,7 @@ function renderAdmin() {
   <div class="page-head"><h1>Admin</h1></div>
   ${tabs}
   <div class="admin-bar">
-    <form class="admin-invite" data-form="admin-invite">
-      <input type="email" name="email" required autocomplete="off" placeholder="Email address" aria-label="Email address to invite">
-      <button class="btn primary" title="Email an invitation with a temporary password">Invite</button>
-    </form>
+    <button type="button" class="btn primary" data-action="admin-invite-open" title="Email someone an invitation with a temporary password">Invite</button>
   </div>
   <div class="panel tight admin-panel">${adminUsers === null ? '<p class="muted" style="margin:12px">Loading…</p>' : `
     <table class="items admin-table">
@@ -3248,12 +3245,21 @@ function renderAdmin() {
     </table>`}</div>`;
 }
 
+function adminInviteModal() {
+  openModal('Invite someone', '<label>Email address<input type="email" name="email" required autocomplete="off" maxlength="254"></label>', {
+    form: 'admin-invite',
+    foot: '<div></div><div class="right"><button type="button" class="btn" data-action="close">Cancel</button><button class="btn primary" title="Email an invitation with a temporary password">Invite</button></div>',
+  });
+  modal.querySelector('[name=email]').focus();
+}
+
 async function adminInvite(form) {
   const email = form.elements.email.value.trim();
-  if (!email) return undefined;
+  if (!email) { form.elements.email.focus(); return modalError('Enter their email address'); }
   return withBusy(form.querySelector('.btn.primary'), async () => {
     const res = await api('/admin/users', { method: 'POST', body: { email } });
     adminUsers = res.users;
+    closeModal();
     render();
     toast(`Invitation emailed to ${res.invited}`);
   });
@@ -3779,6 +3785,7 @@ document.addEventListener('click', async (e) => {
       break;
     case 'admin': setUserMenu(false); await openAdmin(); break;
     case 'admin-tab': adminTab = el.dataset.tab; render(); break;
+    case 'admin-invite-open': adminInviteModal(); break;
     case 'admin-resend': await adminAction(el, 'resend'); break;
     case 'admin-onoff': await adminAction(el, el.dataset.on === '1' ? 'enable' : 'disable'); break;
     case 'admin-delete': await adminAction(el, 'delete'); break;
