@@ -1341,3 +1341,5 @@ body.rb-dragging-now, body.rb-dragging-now * { cursor: grabbing !important; user
 @media (prefers-color-scheme: dark) { :root { --delete: #f87171; } }
 .del-btn, .btn.del-btn, .icon-btn.del-btn { color: var(--delete); }
 .btn.del-btn:hover, .icon-btn.del-btn:hover { border-color: var(--delete); background: color-mix(in srgb, var(--delete) 10%, var(--surface)); }
+
+.icon-slot { display: inline-block; width: 30px; height: 30px; flex: none; }
