@@ -210,6 +210,7 @@ export function parseDesign(b) {
 // many for invitations, to start occasions from. Saving a design in the Designer saves it here by its
 // name: the same name replaces it, a new name takes another place.
 export const CUSTOM_MAX = 3;
+const OCC_NOTE_MAX = 500; // a household's note on an occasion
 const DESIGN_KINDS = { email: 'email', invite: 'invitation', card: 'card' };
 
 export const PROFILE_DEFAULTS = {
@@ -961,6 +962,22 @@ export function createApi({ repo, verify, mailer, appUrl, files, media, director
     return { tags: (await repo.query(bk(user), `TAG#${params.id}#`)).map(strip) };
   }, { write: true });
 
+  // A household's note for this occasion only, like the gift they gave; designs fill it in for the
+  // Occasion note field ({{note}}). An empty note removes it.
+  route('PUT', '/occasions/:id/note', async ({ user, params, body }) => {
+    await mustGet(user, `OCC#${params.id}`, 'Occasion');
+    const [hid] = ids([body.householdId], 'householdId');
+    if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') throw new HttpError(400, 'Note must be text');
+    const note = String(body.note ?? '').trim();
+    if (note.length > OCC_NOTE_MAX) throw new HttpError(400, `Note must be ${OCC_NOTE_MAX} characters or fewer`);
+    const tag = await repo.get(bk(user), `TAG#${params.id}#${hid}`);
+    if (!tag) throw new HttpError(404, 'That household isn\'t on this occasion\'s list');
+    const { note: _old, ...rest } = tag;
+    const item = note ? { ...rest, note } : rest;
+    await repo.put(item);
+    return { tag: strip(item) };
+  }, { write: true });
+
   // Mark households as mailed (or not) — e.g. after printing their labels.
   route('POST', '/occasions/:id/mailed', async ({ user, params, body }) => {
     await mustGet(user, `OCC#${params.id}`, 'Occasion');
@@ -1065,7 +1082,7 @@ export function createApi({ repo, verify, mailer, appUrl, files, media, director
       const h = sample ? await repo.get(bk(user), `HH#${sample.householdId}`) : null;
       const household = h ?? { labelName: fullName(profile) || 'Friend' };
       const { rsvp, calendar } = await rsvpFor(household, [user.email], { test: true });
-      const msg = buildInvite({ occasion: o, household, fromName, test: true, rsvp });
+      const msg = buildInvite({ occasion: o, household, fromName, note: sample?.note, test: true, rsvp });
       try {
         await mailer.send({ to: user.email, ...msg, calendar, fromName, replyTo: user.email });
       } catch (e) {
@@ -1097,7 +1114,7 @@ export function createApi({ repo, verify, mailer, appUrl, files, media, director
         if (i) await pause(120); // stay under SES's per-second send rate
         const greeting = typeof greetings[hid] === 'string' && greetings[hid].trim() ? greetings[hid].trim().slice(0, 160) : undefined;
         const { rsvp, calendar } = await rsvpFor(h, to);
-        await mailer.send({ to, ...buildInvite({ occasion: o, household: h, fromName, greeting, rsvp }), calendar, fromName, replyTo: user.email });
+        await mailer.send({ to, ...buildInvite({ occasion: o, household: h, fromName, greeting, note: tag.note, rsvp }), calendar, fromName, replyTo: user.email });
         const { inviteError, ...t } = tag;
         await repo.put({ ...t, invitedAt: nowIso(), invitedTo: to });
         results.push({ householdId: hid, status: 'sent', to });

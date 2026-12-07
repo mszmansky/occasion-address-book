@@ -1642,7 +1642,7 @@ function renderOccasion() {
     <button class="link" data-action="bulk-tag" data-add="">Remove all shown</button>` : ''}
   </div>
   <div class="panel tight"><table class="items rcpt kind-${kind}">
-    <thead><tr><th style="width:44px"><span class="sr">On the list</span></th><th>Household</th><th>Greeting</th><th>${kind === 'email' ? 'People' : 'Address'}</th><th class="col-mailed">Mailed</th><th class="col-email">Email</th></tr></thead>
+    <thead><tr><th style="width:44px"><span class="sr">On the list</span></th><th>Household</th><th>Greeting</th><th>${kind === 'email' ? 'People' : 'Address'}</th><th class="col-note">Note</th><th class="col-mailed">Mailed</th><th class="col-email">Email</th></tr></thead>
     <tbody id="rcpt-rows"></tbody></table></div>`;
 }
 
@@ -1724,10 +1724,38 @@ function renderRecipientRows() {
       <td class="col-greeting small">${esc(emailKind && t ? listGreeting(h, t) : whoText(h))}</td>
       <td class="small">${emailKind ? peopleCell(h, t)
     : [esc(addressLines('', h.address).join(', ')), addressProblem(h.address) && `<span class="pill unknown">${esc(addressProblem(h.address))}</span>`].filter(Boolean).join(' ')}</td>
+      <td class="col-note small">${t ? noteCell(h, t) : ''}</td>
       <td class="col-mailed">${t ? `<input type="checkbox" data-action="mailed" data-id="${esc(h.id)}" ${t.mailedAt ? 'checked' : ''} ${canEdit() ? '' : 'disabled'} aria-label="Mailed">` : ''}</td>
       <td class="col-email">${emailCell}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="6" class="muted">No households match.</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="muted">No households match.</td></tr>';
+}
+
+// A household's note for this occasion only (like the gift they gave), filled in for the Occasion
+// note field in designs.
+function noteCell(h, t) {
+  const text = t.note ? `<span class="occ-note" title="${esc(t.note)}">${esc(t.note)}</span>` : '';
+  if (!canEdit()) return text;
+  return `<button type="button" class="occ-note-btn" data-action="occ-note" data-id="${esc(h.id)}" title="${t.note ? 'Change the note' : 'Add a note'}" aria-label="${t.note ? 'Change' : 'Add'} the note for ${esc(h.labelName)}">${text}${PENCIL}</button>`;
+}
+function occNoteModal(id) {
+  const h = hhById().get(id);
+  const t = tagMap().get(id);
+  if (!h || !t) return;
+  openModal(`Note for ${h.labelName}`, `<label>Note for this occasion<textarea name="note" rows="4" maxlength="500">${esc(t.note ?? '')}</textarea></label>`, {
+    form: 'occ-note',
+    foot: '<div></div><div class="right"><button type="button" class="btn" data-action="close">Cancel</button><button class="btn primary">Save note</button></div>',
+  });
+  modal.querySelector('form').dataset.id = id;
+  modal.querySelector('[name=note]').focus();
+}
+async function saveOccNote(form) {
+  return withBusy(form.querySelector('.btn.primary'), async () => {
+    const res = await api(`/occasions/${state.occasionId}/note`, { method: 'PUT', body: { householdId: form.dataset.id, note: form.elements.note.value } });
+    state.occ.tags = state.occ.tags.map((t) => (t.householdId === res.tag.householdId ? res.tag : t));
+    closeModal();
+    render();
+  });
 }
 
 async function setTags(add, remove) {
@@ -2303,7 +2331,7 @@ async function printInvitations(form, win) {
   const place = (html, turn, cls = '') => (turn
     ? `<div class="turned ${cls}" style="width:${ch}in;height:${cw}in;transform:translate(${cw}in,0) rotate(90deg)">${html}</div>`
     : `<div class="upright ${cls}">${html}</div>`);
-  const front = (h) => place(renderDesign(o.design, fieldValues({ occasion: o, greeting: greetingFor(h, inviteGreetStyle(o)), fromName: fromName() }), { padding: `${media.pad}in`, fill: true }), layout.rotateFront);
+  const front = (h) => place(renderDesign(o.design, fieldValues({ occasion: o, greeting: greetingFor(h, inviteGreetStyle(o)), fromName: fromName(), note: tagMap().get(h.id)?.note }), { padding: `${media.pad}in`, fill: true }), layout.rotateFront);
   // The address side always runs along the card's long side.
   const back = (h) => place(`${ret.length ? `<div class="ret">${ret.map(esc).join('<br>')}</div>` : ''}
       <div class="to">${addressLines(addressName(h, o), h.address).map(esc).join('<br>')}</div>`, cw < ch, 'back');
@@ -2368,7 +2396,8 @@ async function printCards(form, win) {
   if (problem) { win.close(); return modalError(problem); }
   skippedToast(skipped);
   const landscape = f.orient.value === 'landscape';
-  const values = (h) => fieldValues({ occasion: o, greeting: greetingFor(h, inviteGreetStyle(o)), fromName: fromName() });
+  const notes = tagMap();
+  const values = (h) => fieldValues({ occasion: o, greeting: greetingFor(h, inviteGreetStyle(o)), fromName: fromName(), note: notes.get(h.id)?.note });
   const side = (h, html) => renderDesign({ ...o.design, html }, values(h), { padding: `${media.pad}in`, fill: true });
   const hasInside = /data-item=/.test(o.design.inside ?? '');
   const hasBack = /data-item=/.test(o.design.back ?? '');
@@ -3167,7 +3196,7 @@ function wireDesign(mode, html, cardSides = null) {
       : '<span class="muted">No households yet</span>';
     pane.querySelector('[data-preview-step="-1"]').disabled = previewAt <= 0;
     pane.querySelector('[data-preview-step="1"]').disabled = previewAt >= list.length - 1;
-    const values = fieldValues({ occasion: o, greeting, fromName: fromName() });
+    const values = fieldValues({ occasion: o, greeting, fromName: fromName(), note: h ? tagMap().get(h.id)?.note : '' });
     const page = (h, label = '') => `${label ? `<div class="preview-side small muted">${label}</div>` : ''}<div class="preview-page${mode === 'free' ? ' free' : ''}"${mode === 'free' ? ` style="width:${canvas.style.width}"` : ''}>${renderDesign({ ...design, html: h }, values)}</div>`;
     if (sides) {
       // A printed card: each side that has something on it (the inside only on folded cards).
@@ -3275,7 +3304,7 @@ function invitesModal() {
   loadFont(design);
   openModal('Send emails', `
     <div class="invite-preview"><div class="small muted">Subject</div><div><b>${esc(o.invite?.subject || `You're invited: ${o.name}`)}</b></div></div>
-    <div class="email-preview">${renderDesign(design, fieldValues({ occasion: o, greeting: sample ? listGreeting(sample, tags.get(sample.id)) : 'Friend', fromName: fromName() }), { padding: '20px' })}</div>
+    <div class="email-preview">${renderDesign(design, fieldValues({ occasion: o, greeting: sample ? listGreeting(sample, tags.get(sample.id)) : 'Friend', fromName: fromName(), note: sample ? tags.get(sample.id)?.note : '' }), { padding: '20px' })}</div>
     <div class="row-gap">
       <label class="check"><input type="radio" name="who" value="new" checked data-who> Not sent yet (${notSent.length})</label>
       <label class="check"><input type="radio" name="who" value="all" data-who> Everyone with email (${withEmail.length})</label>
@@ -4178,6 +4207,7 @@ document.addEventListener('click', async (e) => {
       render();
       break;
     }
+    case 'occ-note': occNoteModal(id); break;
     case 'mailed': {
       const on = el.checked;
       el.disabled = true;
@@ -4358,6 +4388,7 @@ document.addEventListener('submit', async (e) => {
   if (kind === 'share') return addShare(form);
   if (kind === 'send-households') return sendHouseholds(form);
   if (kind === 'admin-invite') return adminInvite(form);
+  if (kind === 'occ-note') return saveOccNote(form);
   if (kind === 'admin-settings') return saveAdminSettings(form);
   if (kind === 'settings-password') return withBusy(form.querySelector('button[type=submit]'), () => changePassword(form));
   if (['settings-profile', 'settings-return', 'settings-printer'].includes(kind)) {

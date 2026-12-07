@@ -32,6 +32,7 @@ export const FIELDS = [
   ['location', 'Location'],
   ['subject', 'Subject'],
   ['from', 'Your name'],
+  ['note', 'Occasion note'],
 ];
 
 export const DESIGN_DEFAULTS = { background: '#ffffff', color: '#1d2125', font: 'georgia', border: 'none', borderColor: '#9f1239' };
@@ -74,8 +75,9 @@ export function longDate(ymd) {
 }
 
 /** The values for the fill-in fields of one invitation. */
-export function fieldValues({ occasion = {}, greeting = '', fromName = '' } = {}) {
-  return { greeting, occasion: occasion.name ?? '', date: longDate(occasion.date), time: occasion.time ?? '', location: occasion.location ?? '', subject: occasion.subject ?? '', from: fromName };
+// note: the household's note on this occasion (e.g. the gift they gave).
+export function fieldValues({ occasion = {}, greeting = '', fromName = '', note = '' } = {}) {
+  return { greeting, occasion: occasion.name ?? '', date: longDate(occasion.date), time: occasion.time ?? '', location: occasion.location ?? '', subject: occasion.subject ?? '', from: fromName, note };
 }
 
 /** Replaces {{greeting}} and the other fields with their (escaped) values; line breaks become <br>. */

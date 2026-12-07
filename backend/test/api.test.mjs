@@ -1017,3 +1017,29 @@ test('sending households puts a private copy of each in the other person\'s own 
   await call('POST', '/shares', { email: 'kim@example.com', role: 'edit' });
   assert.equal((await call('POST', '/households/send', { ids: [a.id], email: 'joe@example.com' }, as(KIMC, 'user-1'))).status, 403);
 });
+
+test('a household note for one occasion: saved, cleared, checked, and filled into emails', async () => {
+  const { call, mailer } = await setup();
+  const a = (await call('POST', '/households', { labelName: 'The Smiths', members: [{ firstName: 'Linda', email: 'linda@example.com' }] })).body.household;
+  const b = (await call('POST', '/households', { labelName: 'The Lees' })).body.household;
+  const o = (await call('POST', '/occasions', { name: 'Wedding thank yous', kind: 'email' })).body.occasion;
+  await call('PUT', `/occasions/${o.id}/design`, { html: '<p>{{greeting}}, thank you for {{note}}</p>' });
+  await call('PUT', `/occasions/${o.id}/tags`, { add: [a.id] });
+  let r = await call('PUT', `/occasions/${o.id}/note`, { householdId: a.id, note: '  the 2 place settings of our china\n' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.tag.note, 'the 2 place settings of our china');
+  assert.equal((await call('GET', `/occasions/${o.id}`)).body.tags[0].note, 'the 2 place settings of our china');
+  // Only for households on the list, and not too long.
+  assert.equal((await call('PUT', `/occasions/${o.id}/note`, { householdId: b.id, note: 'x' })).status, 404);
+  assert.equal((await call('PUT', `/occasions/${o.id}/note`, { householdId: a.id, note: 'x'.repeat(501) })).status, 400);
+  assert.equal((await call('PUT', `/occasions/${o.id}/note`, { householdId: a.id, note: 5 })).status, 400);
+  // The emailed design has it.
+  const sent = await call('POST', `/occasions/${o.id}/invites`, { householdIds: [a.id] });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  assert.match(mailer.sent.at(-1).html, /thank you for the 2 place settings of our china/);
+  // A copy of the occasion starts without notes; an empty note removes it.
+  const copy = (await call('POST', `/occasions/${o.id}/duplicate`)).body.occasion;
+  assert.equal((await call('GET', `/occasions/${copy.id}`)).body.tags[0].note, undefined);
+  r = await call('PUT', `/occasions/${o.id}/note`, { householdId: a.id, note: '' });
+  assert.equal(r.body.tag.note, undefined);
+});

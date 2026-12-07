@@ -50,12 +50,12 @@ ${rsvp.icsUrl ? `<tr><td align="center" style="padding-top:10px;font:14px Arial,
   return { html, text };
 }
 
-export function buildInvite({ occasion, household, fromName, greeting: chosen, test = false, rsvp = null }) {
+export function buildInvite({ occasion, household, fromName, greeting: chosen, note = '', test = false, rsvp = null }) {
   const inv = occasion.invite ?? {};
   const subject = `${test ? '[Test] ' : ''}${inv.subject || `You're invited: ${occasion.name}`}`;
   const greeting = chosen || household?.greeting || household?.labelName || '';
   const r = rsvpBlock(rsvp);
-  if (occasion.design?.html) return designedEmail({ occasion, greeting, fromName, subject, rsvp: r });
+  if (occasion.design?.html) return designedEmail({ occasion, greeting, fromName, note, subject, rsvp: r });
   const details = [
     occasion.date && ['When', [fmtDate(occasion.date), occasion.time].filter(Boolean).join(' at ')],
     occasion.location && ['Where', occasion.location],
@@ -96,8 +96,8 @@ export function buildInvite({ occasion, household, fromName, greeting: chosen, t
 
 // A designed email: the design itself, centered, with a one-line footer. Web fonts are linked for
 // mail apps that load them (Apple Mail); others use each font's fallback.
-function designedEmail({ occasion, greeting, fromName, subject, rsvp = { html: '', text: '' } }) {
-  const values = fieldValues({ occasion, greeting, fromName });
+function designedEmail({ occasion, greeting, fromName, note, subject, rsvp = { html: '', text: '' } }) {
+  const values = fieldValues({ occasion, greeting, fromName, note });
   const link = fontLink(occasion.design);
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${link ? `<link href="${esc(link)}" rel="stylesheet">` : ''}
