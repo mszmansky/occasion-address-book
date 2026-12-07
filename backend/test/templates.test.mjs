@@ -35,7 +35,7 @@ test('photo card templates: every side of each, both ways round, survives saving
   const { CARD_TEMPLATES, CARD_THEMES, CARD_MEDIA, cardDesign, cardSideHtml, cardSideLayout, cardArtSvg, cardTemplateById, cardYear } = await import('../../frontend/card-templates.js');
   const { photoHtml } = await import('../../frontend/layout-core.js');
   assert.equal(new Set(CARD_TEMPLATES.map((t) => t.id)).size, CARD_TEMPLATES.length);
-  for (const theme of CARD_THEMES) assert.ok(CARD_TEMPLATES.filter((t) => t.theme === theme).length >= 6, theme);
+  for (const theme of CARD_THEMES) assert.ok(CARD_TEMPLATES.filter((t) => t.theme === theme).length >= 8, theme);
   const styles = (h) => [...h.matchAll(/style="([^"]*)"/g)].map((m) => m[1]);
   const tags = (h) => [...h.matchAll(/<(\w+)/g)].map((m) => m[1]);
   for (const t of CARD_TEMPLATES) {

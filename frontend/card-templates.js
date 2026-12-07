@@ -87,6 +87,14 @@ const LAYOUTS = {
     portrait: { photos: [[7, 4, 86, 33.5], [7, 39.5, 86, 33.5]], words: [5, 76, 90] },
     landscape: { photos: [[4, 6, 45, 57], [51, 6, 45, 57]], words: [5, 66, 90] },
   },
+  banner: {
+    portrait: { photos: [[5, 23, 90, 46], [5, 71, 44, 25], [51, 71, 44, 25]], words: [5, 3, 90] },
+    landscape: { photos: [[4, 25, 46, 69], [52, 25, 44, 33.5], [52, 60.5, 44, 33.5]], words: [5, 3, 90], small: true },
+  },
+  trio: {
+    portrait: { photos: [[8, 4, 84, 23.5], [8, 29.5, 84, 23.5], [8, 55, 84, 23.5]], words: [5, 81, 90], tight: true },
+    landscape: { photos: [[4, 25, 29.33, 69], [35.33, 25, 29.33, 69], [66.67, 25, 29.33, 69]], words: [5, 3, 90], small: true },
+  },
 };
 const BACK = {
   portrait: { art: [41, 5, 18], words: [10, 20, 80], photos: [[8, 36, 41, 34], [51, 36, 41, 34]], names: [10, 75, 80] },
@@ -134,6 +142,10 @@ export const CARD_TEMPLATES = [
     { title: 'Have a Holly Jolly Christmas', titleFont: 'christmas', titlePt: 26, accent: '#b91c1c', frame: ROUND, art: 'ornaments' }),
   T('xmas-ours', 'From Our Family', 'Christmas', 'duo', 'landscape', { font: 'playfair', background: '#f8f5ef', color: '#1f2937', border: 'thin', borderColor: '#166534' },
     { title: 'Merry Christmas from Our Family to Yours', titleFont: 'playfair', titlePt: 22, accent: '#166534', upper: true, art: 'wreath' }),
+  T('xmas-tidings', 'Tidings of Joy', 'Christmas', 'banner', 'portrait', { font: 'georgia', background: '#fdf6e3', color: '#3f2d1d', border: 'none', borderColor: '#9f1239' },
+    { title: 'Tidings of Joy', titleFont: 'great-vibes', titlePt: 38, accent: '#9f1239', frame: ROUND, art: 'holly' }),
+  T('xmas-trio', 'Christmas Trio', 'Christmas', 'trio', 'landscape', { font: 'cinzel', background: '#14532d', color: '#f0fdf4', border: 'none', borderColor: '#d4a017' },
+    { title: 'Merry Christmas', titleFont: 'cinzel', titlePt: 28, accent: '#fde68a', spacing: 0.1, frame: WHITE, art: 'tree' }),
   // Holidays
   T('hol-happy', 'Happy Holidays', 'Holidays', 'hero3', 'portrait', { font: 'georgia', background: '#0f2744', color: '#e0f2fe', border: 'none', borderColor: '#93c5fd' },
     { title: 'Happy Holidays', titleFont: 'dancing', titlePt: 38, accent: '#ffffff', frame: WHITE, art: 'flakeWhite' }),
@@ -147,6 +159,10 @@ export const CARD_TEMPLATES = [
     { title: 'Happy Hanukkah', titleFont: 'playfair', titlePt: 32, accent: '#1d4ed8', frame: WHITE, art: 'menorah', message: 'Wishing you eight nights of light, love and joy. Happy Hanukkah!' }),
   T('hol-snow', 'Let It Snow', 'Holidays', 'duo', 'portrait', { font: 'trebuchet', background: '#e0f2fe', color: '#0c4a6e', border: 'none', borderColor: '#0c4a6e' },
     { title: 'Let It Snow', titleFont: 'pacifico', titlePt: 34, accent: '#0369a1', frame: WHITE, art: 'flakeBlue' }),
+  T('hol-cheer', 'Holiday Cheer', 'Holidays', 'trio', 'portrait', { font: 'trebuchet', background: '#fff1f2', color: '#881337', border: 'thin', borderColor: '#be123c' },
+    { title: 'Holiday Cheer', titleFont: 'lobster', titlePt: 32, accent: '#be123c', frame: ROUND, art: 'ornaments' }),
+  T('hol-winter', 'Winter Wishes', 'Holidays', 'banner', 'landscape', { font: 'georgia', background: '#f8fafc', color: '#1e3a8a', border: 'none', borderColor: '#1e3a8a' },
+    { title: 'Winter Wishes', titleFont: 'great-vibes', titlePt: 40, accent: '#1d4ed8', frame: ROUND, art: 'flakeBlue' }),
   // Religious
   T('rel-adore', 'O Come Let Us Adore Him', 'Religious', 'hero3', 'portrait', { font: 'georgia', background: '#1e1b4b', color: '#fef3c7', border: 'none', borderColor: '#d4a017' },
     { title: 'O Come Let Us|Adore Him', titleFont: 'cinzel', titlePt: 24, accent: '#fcd34d', frame: { border: '3px solid #d4a017' }, art: 'bethlehem' }),
@@ -160,6 +176,10 @@ export const CARD_TEMPLATES = [
     { title: 'Rejoice', titleFont: 'cinzel', titlePt: 32, accent: '#b8860b', spacing: 0.2, frame: ROUND, art: 'bethlehem', verse: 'Philippians 4:4' }),
   T('rel-risen', 'He Is Risen', 'Religious', 'duo', 'landscape', { font: 'georgia', background: '#fdf4ff', color: '#581c87', border: 'thin', borderColor: '#a855f7' },
     { title: 'He Is Risen', titleFont: 'great-vibes', titlePt: 40, accent: '#7e22ce', frame: WHITE, art: 'cross', message: 'Wishing you the joy and hope of Easter. He is risen indeed!' }),
+  T('rel-silent', 'Silent Night', 'Religious', 'banner', 'portrait', { font: 'georgia', background: '#0f172a', color: '#e2e8f0', border: 'none', borderColor: '#d4a017' },
+    { title: 'Silent Night, Holy Night', titleFont: 'great-vibes', titlePt: 30, accent: '#fcd34d', frame: { border: '3px solid #d4a017' }, art: 'bethlehem' }),
+  T('rel-glory', 'Glory to God', 'Religious', 'trio', 'landscape', { font: 'cinzel', background: '#fffbeb', color: '#78350f', border: 'double', borderColor: '#b8860b' },
+    { title: 'Glory to God in the Highest', titleFont: 'cinzel', titlePt: 18, accent: '#9a3412', frame: ROUND, art: 'bethlehem' }),
   // Thank You
   T('ty-thanks', 'Thank You', 'Thank You', 'hero3', 'landscape', { font: 'georgia', background: '#ffffff', color: '#1f2937', border: 'none', borderColor: '#1f2937' },
     { title: 'Thank You', titleFont: 'great-vibes', titlePt: 44, accent: '#be185d', frame: ROUND, art: 'hearts' }),
@@ -173,6 +193,10 @@ export const CARD_TEMPLATES = [
     { title: 'Grateful for You', titleFont: 'great-vibes', titlePt: 32, accent: '#be185d', frame: WHITE, art: 'hearts' }),
   T('ty-many', 'Many Thanks', 'Thank You', 'duo', 'landscape', { font: 'cinzel', background: '#1f2937', color: '#f9fafb', border: 'none', borderColor: '#d4a017' },
     { title: 'Many Thanks', titleFont: 'cinzel', titlePt: 30, accent: '#fcd34d', spacing: 0.12, frame: WHITE, art: 'stars' }),
+  T('ty-hearts', 'Thank You!', 'Thank You', 'banner', 'portrait', { font: 'georgia', background: '#fff7f7', color: '#7f1d1d', border: 'none', borderColor: '#dc2626' },
+    { title: 'Thank You!', titleFont: 'pacifico', titlePt: 34, accent: '#dc2626', frame: ROUND, art: 'hearts' }),
+  T('ty-everything', 'Thanks for Everything', 'Thank You', 'trio', 'landscape', { font: 'playfair', background: '#f0f9ff', color: '#0c4a6e', border: 'thin', borderColor: '#0369a1' },
+    { title: 'Thanks for Everything', titleFont: 'dancing', titlePt: 32, accent: '#0369a1', frame: WHITE, art: 'blossoms' }),
   // New Year
   T('ny-happy', 'Happy New Year', 'New Year', 'hero3', 'portrait', { font: 'georgia', background: '#111827', color: '#f9fafb', border: 'none', borderColor: '#d4a017' },
     { title: 'Happy New Year', titleFont: 'great-vibes', titlePt: 38, accent: '#fcd34d', frame: { border: '3px solid #d4a017' }, art: 'fireworks', yearBig: true }),
@@ -185,7 +209,11 @@ export const CARD_TEMPLATES = [
   T('ny-best', 'Best Wishes', 'New Year', 'strip', 'landscape', { font: 'georgia', background: '#fefce8', color: '#713f12', border: 'double', borderColor: '#b8860b' },
     { title: 'Best Wishes for {year}', titleFont: 'great-vibes', titlePt: 34, accent: '#a16207', frame: WHITE, art: 'fireworks' }),
   T('ny-toast', 'Here’s to the New Year', 'New Year', 'duo', 'portrait', { font: 'cinzel', background: '#1e1b4b', color: '#e0e7ff', border: 'none', borderColor: '#d4a017' },
-    { title: 'Here’s to|{year}', titleFont: 'cinzel', titlePt: 30, accent: '#fcd34d', frame: { border: '3px solid #d4a017' }, art: 'stars' }),
+    { title: 'Here’s to|{year}', titleFont: 'cinzel', titlePt: 26, accent: '#fcd34d', frame: { border: '3px solid #d4a017' }, art: 'stars' }),
+  T('ny-sparkle', 'Sparkling New Year', 'New Year', 'banner', 'portrait', { font: 'georgia', background: '#1c1917', color: '#fafaf9', border: 'none', borderColor: '#d4a017' },
+    { title: 'Happy {year}', titleFont: 'great-vibes', titlePt: 40, accent: '#fcd34d', frame: { border: '3px solid #d4a017' }, art: 'sparkler' }),
+  T('ny-ring', 'Ring It In', 'New Year', 'trio', 'portrait', { font: 'trebuchet', background: '#eef2ff', color: '#312e81', border: 'rounded', borderColor: '#6366f1' },
+    { title: 'Ring In {year}', titleFont: 'amatic', titlePt: 40, accent: '#4f46e5', weight: 700, frame: ROUND, art: 'fireworks' }),
 ];
 
 export const cardTemplateById = (id) => CARD_TEMPLATES.find((t) => t.id === id) ?? null;
@@ -194,7 +222,7 @@ export const cardTemplateById = (id) => CARD_TEMPLATES.find((t) => t.id === id) 
 function frontWords(t, orient, year, L) {
   const scale = L.small ? 0.8 : L.tight ? 0.85 : 1;
   const title = t.title.replace(/\{year\}/g, year).split('|');
-  const big = { font: t.titleFont, color: t.accent, spacing: t.spacing, italic: t.italic, upper: t.upper };
+  const big = { font: t.titleFont, color: t.accent, spacing: t.spacing, italic: t.italic, upper: t.upper, weight: t.weight };
   const list = title.map((s) => [s, Math.round(t.titlePt * scale), big]);
   if (t.verse && !L.tight) list.push([t.verse, Math.round(10 * scale), { italic: true, gap: 0.3 }]);
   list.push(['{{from}}', Math.round(14 * scale), { gap: L.tight ? 0.2 : 0.5 }]);
