@@ -164,7 +164,7 @@ export function createFreeEditor(root, ctx) {
         if (type === 'text') {
           // A text box's fill and border are on a wrapper inside the part.
           const t = el.querySelector('.fb-text');
-          const only = t.childNodes.length === 1 && t.firstElementChild?.tagName === 'DIV' && /background|border/.test(t.firstElementChild.getAttribute('style') ?? '') ? t.firstElementChild : null;
+          const only = t.childNodes.length === 1 && t.firstElementChild?.tagName === 'DIV' && /background|border|font-size/.test(t.firstElementChild.getAttribute('style') ?? '') ? t.firstElementChild : null;
           if (only) { t.setAttribute('style', only.getAttribute('style')); t.innerHTML = only.innerHTML; }
         }
         root.append(el);
@@ -503,9 +503,71 @@ export function createFreeEditor(root, ctx) {
     ctx.run(() => addPicture(file, { x: ((e.clientX - cb.left) / cb.width) * 100, y: ((e.clientY - cb.top) / cb.height) * 100 }));
   });
 
+  // ---- turning the card: parts keep their size on paper and are arranged to fit the new shape ----
+  const r3 = (n) => Math.round(n * 1000) / 1000;
+  /** Text sizes (and a picture's width) times k. */
+  function scaleItem(el, k) {
+    if (el.dataset.item === 'image') { el.style.width = `${pct(parseFloat(el.style.width) * k)}%`; return; }
+    if (el.dataset.item !== 'text') return;
+    const t = el.querySelector('.fb-text');
+    for (const n of t.querySelectorAll('[style*="font-size"]')) {
+      const m = /^([\d.]+)cqw$/.exec(n.style.fontSize);
+      if (m) n.style.fontSize = `${r3(Number(m[1]) * k)}cqw`;
+    }
+    const m = /^([\d.]+)cqw$/.exec(t.style.fontSize);
+    t.style.fontSize = `${r3((m ? Number(m[1]) : 3.333) * k)}cqw`;
+  }
+  /** Stacks a column's parts, centered, shrinking them until they fit the card's height. */
+  function stack({ x, w, els }) {
+    if (!els.length) return;
+    const H = root.clientHeight || 1;
+    const gap = 3;
+    const widest = Math.max(1, ...els.filter((el) => el.dataset.item !== 'image').map((el) => parseFloat(el.style.width)));
+    const fitWidths = () => {
+      for (const el of els) {
+        const ew = el.dataset.item === 'image' ? Math.min(parseFloat(el.style.width), w) : (w * parseFloat(el.style.width)) / widest;
+        el.style.width = `${pct(ew)}%`;
+        el.style.left = `${pct(x + (w - ew) / 2)}%`;
+      }
+    };
+    fitWidths();
+    for (let tries = 0; ; tries++) {
+      const hs = els.map((el) => (el.offsetHeight / H) * 100);
+      const total = hs.reduce((a, b) => a + b, 0) + gap * (els.length - 1);
+      if (total <= 90 || tries >= 6) {
+        let y = Math.max(2, (100 - total) / 2);
+        els.forEach((el, i) => { el.style.top = `${pct(y)}%`; y += hs[i] + gap; });
+        return;
+      }
+      const k = Math.max(0.7, 88 / total);
+      for (const el of els) scaleItem(el, k);
+      fitWidths();
+    }
+  }
+  function relayout(before, wasLandscape) {
+    const [w] = shape();
+    const k = before[0] / w;
+    const top = (el) => parseFloat(el.style.top) || 0;
+    const side = (el) => ((parseFloat(el.style.left) || 0) + parseFloat(el.style.width) / 2 < 45 ? 0 : 1);
+    const all = items().sort((a, b) => (wasLandscape ? side(a) - side(b) : 0) || top(a) - top(b));
+    for (const el of all) scaleItem(el, k);
+    const pics = all.filter((el) => el.dataset.item === 'image');
+    const rest = all.filter((el) => el.dataset.item !== 'image');
+    // Landscape: pictures on the left, the words on the right (a wide banner picture stays on top).
+    // Portrait: one column.
+    const wide = pics.some((el) => el.offsetWidth > el.offsetHeight * 1.8);
+    const cols = card.orient === 'landscape' && pics.length && rest.length && !wide
+      ? [{ x: 5, w: 38, els: pics }, { x: 46, w: 50, els: rest }]
+      : [{ x: 8, w: 84, els: all }];
+    cols.forEach(stack);
+  }
+
   function setCard(size, orient) {
+    const before = shape();
+    const was = card.orient;
     card = { size: ctx.cards[size] ? size : card.size, orient: orient === 'landscape' ? 'landscape' : 'portrait' };
     sizeCanvas();
+    if (card.orient !== was) relayout(before, was === 'landscape');
     ctx.changed();
   }
 
