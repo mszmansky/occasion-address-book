@@ -9,7 +9,7 @@ import { artSvg as inviteArtSvg, artSize as inviteArtSize } from './invite-templ
 import { fontByKey } from './design-core.js';
 import { freeHtml, photoHtml, ptToCqw, cardShape } from './layout-core.js';
 
-export const CARD_THEMES = ['Christmas', 'Holidays', 'Religious', 'General Thank You', 'Memorial Thank You', 'Wedding Thank You', 'New Year'];
+export const CARD_THEMES = ['Christmas', 'Holidays', 'Religious', 'General Thank You', 'Memorial Thank You', 'Wedding Thank You', 'New Year', 'Birthday'];
 
 // What printed cards print on (inches). Folded: a Letter sheet folded in half, each half a 5½ × 8½ card.
 export const CARD_MEDIA = {
@@ -68,7 +68,7 @@ const CARD_ART = {
   flakeWhite: { draw: flake('#ffffff') },
   hearts: { draw: heartTrio },
 };
-const INVITE_ART = ['wreath', 'tree', 'ornaments', 'menorah', 'stars', 'fireworks', 'sparkler', 'blossoms'];
+const INVITE_ART = ['wreath', 'tree', 'ornaments', 'menorah', 'stars', 'fireworks', 'sparkler', 'blossoms', 'balloons', 'cake', 'confetti', 'sunflower', 'hats', 'cupcake'];
 
 /** The template's decoration as a standalone SVG document ('' when it has none). */
 export function cardArtSvg(t, scale = 1) {
@@ -176,6 +176,7 @@ const MSG = {
   'General Thank You': 'Thank you so much for your kindness. It meant the world to us.',
   'Memorial Thank You': 'Thank you for being with us to remember and celebrate a life so dearly loved.',
   'Wedding Thank You': 'Thank you for celebrating our wedding with us and for your generous gift.',
+  Birthday: 'Wishing you a very happy birthday and a wonderful year ahead.',
   'New Year': 'Here’s to a happy, healthy new year full of new memories. Thank you for being part of ours.',
 };
 // Each template's own words for the back and inside (Happy Hanukkah and He Is Risen have theirs above).
@@ -226,6 +227,14 @@ const MESSAGES = {
   'wed-grateful': 'We are so grateful for your love and support, on our wedding day and always. Thank you.',
   'wed-champagne': 'Cheers to you! Thank you for raising a glass with us and for your generous gift.',
   'wed-black-tie': 'Thank you for being with us on the happiest day of our lives, and for your kind and generous gift.',
+  'bd-happy': 'Wishing you a birthday as wonderful as you are, full of love, laughter and cake!',
+  'bd-confetti': 'Here\u2019s to a day full of fun and a year full of happy surprises. Happy birthday!',
+  'bd-cake': 'Make a wish and blow out the candles! We hope all your birthday wishes come true.',
+  'bd-cheers': 'Cheers to another trip around the sun! May this year be your best one yet.',
+  'bd-bright': 'Sending sunshine and smiles your way on your special day. Have a bright and happy birthday!',
+  'bd-memories': 'Thinking of all the happy times we\u2019ve shared and looking forward to many more. Happy birthday!',
+  'bd-party': 'Let\u2019s celebrate you! Have a fantastic birthday with all the people you love.',
+  'bd-elegant': 'Warmest wishes on your birthday. May the year ahead bring you health, joy and every happiness.',
   'ny-happy': 'Here\u2019s to a happy, healthy new year full of new memories. Thank you for being part of ours.',
   'ny-cheers': 'Cheers to new adventures, good health and much happiness in the year ahead!',
   'ny-hello': 'Out with the old, in with the new! Wishing you a fresh start and a wonderful year.',
@@ -239,6 +248,7 @@ const WHITE = { border: '5px solid #ffffff' };
 // Memorial and wedding cards: no year, their own sign-off inside, and fewer photos on the back.
 const MEMORIAL = { noYear: true, closing: 'With heartfelt thanks,', backPhotos: 0 };
 const WEDDING = { noYear: true, closing: 'With love,', backPhotos: 1 };
+const BIRTHDAY = { noYear: true, closing: 'With love,' };
 const ROUND = { radius: '10px' };
 
 export const CARD_TEMPLATES = [
@@ -361,6 +371,23 @@ export const CARD_TEMPLATES = [
     { title: 'Happy {year}', titleFont: 'great-vibes', titlePt: 40, accent: '#fcd34d', frame: { border: '3px solid #d4a017' }, art: 'sparkler' }),
   T('ny-ring', 'Ring It In', 'New Year', 'trio', 'portrait', { font: 'trebuchet', background: '#eef2ff', color: '#312e81', border: 'rounded', borderColor: '#6366f1' },
     { title: 'Ring In {year}', titleFont: 'amatic', titlePt: 40, accent: '#4f46e5', weight: 700, frame: ROUND, art: 'fireworks' }),
+  // Birthday
+  T('bd-happy', 'Happy Birthday', 'Birthday', 'hero3', 'portrait', { font: 'trebuchet', background: '#ffffff', color: '#831843', border: 'none', borderColor: '#db2777' },
+    { title: 'Happy Birthday!', titleFont: 'pacifico', titlePt: 32, accent: '#db2777', frame: ROUND, art: 'balloons', ...BIRTHDAY }),
+  T('bd-confetti', 'Confetti', 'Birthday', 'grid4', 'landscape', { font: 'trebuchet', background: '#fff7ed', color: '#7c2d12', border: 'none', borderColor: '#ea580c' },
+    { title: 'Happy Birthday', titleFont: 'lobster', titlePt: 30, accent: '#ea580c', frame: WHITE, art: 'confetti', ...BIRTHDAY }),
+  T('bd-cake', 'Make a Wish', 'Birthday', 'circle', 'portrait', { font: 'georgia', background: '#fdf2f8', color: '#831843', border: 'none', borderColor: '#be185d' },
+    { title: 'Make a Wish!', titleFont: 'dancing', titlePt: 36, accent: '#be185d', frame: { border: '4px solid #ffffff' }, art: 'cake', frontArt: true, ...BIRTHDAY }),
+  T('bd-cheers', 'Cheers to You', 'Birthday', 'single', 'landscape', { font: 'playfair', background: '#111827', color: '#f9fafb', border: 'none', borderColor: '#d4a017' },
+    { title: 'Cheers to You!', titleFont: 'playfair', titlePt: 30, accent: '#fcd34d', italic: true, frame: { border: '3px solid #d4a017' }, art: 'stars', ...BIRTHDAY }),
+  T('bd-bright', 'Bright & Cheerful', 'Birthday', 'banner', 'portrait', { font: 'trebuchet', background: '#fefce8', color: '#713f12', border: 'none', borderColor: '#ca8a04' },
+    { title: 'Happy Birthday', titleFont: 'amatic', titlePt: 44, accent: '#ca8a04', weight: 700, frame: ROUND, art: 'sunflower', ...BIRTHDAY }),
+  T('bd-memories', 'Birthday Memories', 'Birthday', 'five', 'portrait', { font: 'georgia', background: '#eff6ff', color: '#1e3a8a', border: 'none', borderColor: '#1d4ed8' },
+    { title: 'Happy Birthday', titleFont: 'cinzel', titlePt: 24, accent: '#1d4ed8', spacing: 0.08, frame: WHITE, art: 'balloons', ...BIRTHDAY }),
+  T('bd-party', 'Party Time', 'Birthday', 'strip', 'landscape', { font: 'trebuchet', background: '#f0fdf4', color: '#14532d', border: 'thin', borderColor: '#16a34a' },
+    { title: 'Let\u2019s Celebrate!', titleFont: 'pacifico', titlePt: 30, accent: '#16a34a', frame: ROUND, art: 'hats', ...BIRTHDAY }),
+  T('bd-elegant', 'Elegant Birthday', 'Birthday', 'arch', 'portrait', { font: 'playfair', background: '#faf7f2', color: '#5b4a33', border: 'none', borderColor: '#b08d57' },
+    { title: 'Happy Birthday', titleFont: 'great-vibes', titlePt: 42, accent: '#b08d57', art: 'laurel', frontArt: true, ...BIRTHDAY }),
 ];
 
 export const cardTemplateById = (id) => CARD_TEMPLATES.find((t) => t.id === id) ?? null;
