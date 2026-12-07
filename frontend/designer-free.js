@@ -10,13 +10,17 @@
 //   cards          { key: { name, card: [w, h] inches } } the cards invitations print on
 //   colorInput(), changed(soon), lineHtml(), lineInfo(), lineOptions, pickPicture(), uploadFile(),
 //   lineColor(), run(fn), esc, toHex   as for the rows editor
+//   side()         the side of the card being edited ('front', 'back' or 'inside'; printed cards)
+//   templateSide(tpl, side, orient)  a card template's parts for that side and shape (or null), so
+//                  turning a card made from one re-lays it the template's way
 
-import { freeHtml, cardShape } from './layout-core.js';
+import { freeHtml, cardShape, photoHtml, photoImgHtml, photoImgStyle } from './layout-core.js';
 import { isFreeDesign } from './design-core.js';
 
-const NAMES = { text: 'Text', image: 'Picture', line: 'Line' };
+const NAMES = { text: 'Text', image: 'Picture', line: 'Line', photo: 'Photo' };
 const SNAP = 1.2; // percent of the card
 const BOX_BORDERS = [['', 'No border'], ['1px solid', 'Thin line'], ['3px solid', 'Thick line'], ['2px dashed', 'Dashed'], ['3px dotted', 'Dotted'], ['4px double', 'Double line'], ['rounded', 'Rounded']];
+const PHOTO_SHAPES = [['', 'Square corners'], ['10px', 'Rounded corners'], ['50%', 'Circle or oval']];
 const IMG_BORDERS = [['', 'No border'], ['1px solid', 'Thin line'], ['4px solid', 'Thick line'], ['5px double', 'Double line'], ['2px dashed', 'Dashed'], ['3px dotted', 'Dotted'], ['rounded', 'Rounded corners']];
 // Sizes earlier designs used, as the browser draws them, for turning them into card-relative sizes.
 const KEYWORD_PX = { 'xx-small': 9, 'x-small': 10, small: 13, medium: 16, large: 18, 'x-large': 24, 'xx-large': 32, 'xxx-large': 48 };
@@ -44,6 +48,7 @@ export function createFreeEditor(root, ctx) {
   const { esc, toHex, canvas } = ctx;
   root.classList.add('fb-root');
   let card = { size: 'card5x7', orient: 'portrait' };
+  let tpl = ''; // the card template the design came from
   let selected = null; // the selected .fb-item
   let editing = null;  // the text item being typed in
 
@@ -58,11 +63,16 @@ export function createFreeEditor(root, ctx) {
   }
 
   // ---- parts ----
-  function itemEl({ type, x, y, w, html, fill = '', border = '', radius = '' }) {
+  function itemEl({ type, x, y, w, h, html, fill = '', border = '', radius = '' }) {
     const el = document.createElement('div');
     el.className = 'fb-item';
     el.dataset.item = type;
     Object.assign(el.style, { left: `${x}%`, top: `${y}%`, width: `${w}%` });
+    if (type === 'photo') {
+      el.style.height = `${h ?? 30}%`;
+      el.innerHTML = html && /data-photo/.test(html) ? html : photoHtml();
+      return el;
+    }
     if (type === 'text') {
       el.innerHTML = `<div class="fb-text" spellcheck="true">${html || '<p style="text-align:center"><br></p>'}</div>`;
       const t = el.firstElementChild;
@@ -150,27 +160,60 @@ export function createFreeEditor(root, ctx) {
     return out;
   }
 
+  // A text box's fill and border (and its own text size) are on a wrapper inside the part.
+  function unwrapBox(el) {
+    const t = el.querySelector('.fb-text');
+    const only = t.childNodes.length === 1 && t.firstElementChild?.tagName === 'DIV' && /background|border|font-size/.test(t.firstElementChild.getAttribute('style') ?? '') ? t.firstElementChild : null;
+    if (only) { t.setAttribute('style', only.getAttribute('style')); t.innerHTML = only.innerHTML; }
+  }
+
+  // ---- photo spots: a frame that crops its picture, which can be zoomed and moved inside it ----
+  const photoImg = (el) => el.querySelector('[data-photo] img');
+  /** How the photo sits: the point of it lined up with the spot's, and its zoom. */
+  function photoView(el) {
+    const img = photoImg(el);
+    if (!img) return null;
+    const [px, py] = (img.style.objectPosition || '50% 50%').split(' ').map((v) => parseFloat(v));
+    const zoom = parseFloat(/scale\(([\d.]+)\)/.exec(img.style.transform)?.[1] ?? '1') || 1;
+    return { px: Number.isFinite(px) ? px : 50, py: Number.isFinite(py) ? py : 50, zoom };
+  }
+  function placePhoto(el, view) {
+    const img = photoImg(el);
+    if (img) img.setAttribute('style', photoImgStyle(view));
+  }
+  function setPhoto(el, url) {
+    const frame = el.querySelector('[data-photo]');
+    frame.style.backgroundColor = '';
+    frame.innerHTML = photoImgHtml(url);
+    if (selected === el) renderBar();
+    place(); ctx.changed();
+  }
+  function clearPhoto(el) {
+    const frame = el.querySelector('[data-photo]');
+    frame.innerHTML = '';
+    frame.style.backgroundColor = 'rgba(128,128,128,0.2)';
+    renderBar(); place(); ctx.changed();
+  }
+  const emptySpots = () => items().filter((el) => el.dataset.item === 'photo' && !photoImg(el));
+
   function load(html) {
     select(null);
     root.innerHTML = '';
     if (isFreeDesign(html)) {
       const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
       const wrap = doc.body.firstElementChild;
-      card = { size: ctx.cards[wrap.dataset.free] ? wrap.dataset.free : 'card5x7', orient: wrap.dataset.orient === 'landscape' ? 'landscape' : 'portrait' };
+      card = { size: ctx.cards[wrap.dataset.free] ? wrap.dataset.free : Object.keys(ctx.cards)[0], orient: wrap.dataset.orient === 'landscape' ? 'landscape' : 'portrait' };
+      tpl = wrap.dataset.tpl ?? '';
       sizeCanvas();
       for (const n of [...wrap.querySelectorAll(':scope > [data-item]')].sort((a, b) => (Number(a.style.zIndex) || 0) - (Number(b.style.zIndex) || 0))) {
-        const type = ['text', 'image', 'line'].includes(n.dataset.item) ? n.dataset.item : 'text';
-        const el = itemEl({ type, x: parseFloat(n.style.left) || 0, y: parseFloat(n.style.top) || 0, w: parseFloat(n.style.width) || 50, html: n.innerHTML });
-        if (type === 'text') {
-          // A text box's fill and border are on a wrapper inside the part.
-          const t = el.querySelector('.fb-text');
-          const only = t.childNodes.length === 1 && t.firstElementChild?.tagName === 'DIV' && /background|border|font-size/.test(t.firstElementChild.getAttribute('style') ?? '') ? t.firstElementChild : null;
-          if (only) { t.setAttribute('style', only.getAttribute('style')); t.innerHTML = only.innerHTML; }
-        }
+        const type = ['text', 'image', 'line', 'photo'].includes(n.dataset.item) ? n.dataset.item : 'text';
+        const el = itemEl({ type, x: parseFloat(n.style.left) || 0, y: parseFloat(n.style.top) || 0, w: parseFloat(n.style.width) || 50, h: parseFloat(n.style.height) || 30, html: n.innerHTML });
+        if (type === 'text') unwrapBox(el);
         root.append(el);
       }
       return null;
     }
+    tpl = '';
     sizeCanvas();
     return convert(html ?? '').then((list) => { for (const it of list) root.append(itemEl(it)); });
   }
@@ -186,9 +229,9 @@ export function createFreeEditor(root, ctx) {
     return el.innerHTML;
   }
   const html = () => freeHtml({
-    size: card.size, orient: card.orient, shape: shape(),
+    size: card.size, orient: card.orient, shape: shape(), tpl,
     items: items().filter((el) => el.dataset.item !== 'text' || el.textContent.trim() || el.querySelector('img'))
-      .map((el, i) => ({ type: el.dataset.item, x: parseFloat(el.style.left), y: parseFloat(el.style.top), w: parseFloat(el.style.width), z: i + 1, html: itemHtml(el) })),
+      .map((el, i) => ({ type: el.dataset.item, x: parseFloat(el.style.left), y: parseFloat(el.style.top), w: parseFloat(el.style.width), h: parseFloat(el.style.height), z: i + 1, html: itemHtml(el) })),
   });
 
   // ---- selection frame and handles ----
@@ -198,12 +241,12 @@ export function createFreeEditor(root, ctx) {
   canvas.append(frame);
   const guides = { v: Object.assign(document.createElement('div'), { className: 'fb-guide fb-guide-v', hidden: true }), h: Object.assign(document.createElement('div'), { className: 'fb-guide fb-guide-h', hidden: true }) };
   canvas.append(guides.v, guides.h);
-  const HANDLES = { text: ['e', 'w'], line: ['e', 'w'], image: ['nw', 'ne', 'se', 'sw'] };
+  const HANDLES = { text: ['e', 'w'], line: ['e', 'w'], image: ['nw', 'ne', 'se', 'sw'], photo: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] };
   function place() {
     if (!selected || !selected.isConnected) { frame.hidden = true; return; }
     Object.assign(frame.style, { left: `${selected.offsetLeft}px`, top: `${selected.offsetTop}px`, width: `${selected.offsetWidth}px`, height: `${Math.max(selected.offsetHeight, 8)}px` });
     frame.dataset.type = selected.dataset.item;
-    frame.classList.toggle('editing', selected === editing);
+    frame.classList.toggle('editing', selected === editing || Boolean(selected.dataset.item === 'photo' && selected.querySelector('[data-photo] img')));
     frame.querySelectorAll('[data-h]').forEach((hd) => { hd.hidden = hd.dataset.h !== 'move' && !HANDLES[selected.dataset.item].includes(hd.dataset.h); });
     frame.hidden = false;
   }
@@ -259,6 +302,15 @@ export function createFreeEditor(root, ctx) {
       const border = /border-radius/.test(style) ? 'rounded' : (/(?:^|;)\s*border\s*:\s*(\d+px \w+)/i.exec(style)?.[1] ?? '');
       inner += `<span class="imgbar-group"><span class="small muted">Border</span><select data-fb-imgborder aria-label="Picture border">${IMG_BORDERS.map(([k, l]) => `<option value="${k}" ${k === border ? 'selected' : ''}>${l}</option>`).join('')}</select>${ctx.colorInput('fbImgBorderColor', toHex(img?.style.borderColor) ?? ctx.lineColor(), 'Color', 'Picture border color', border ? '' : 'hidden')}</span>`;
       inner += btn('data-fb="replace"', 'Replace…', 'Choose another picture');
+    } else if (type === 'photo') {
+      const frame = selected.querySelector('[data-photo]');
+      const view = photoView(selected);
+      const radius = frame.style.borderRadius;
+      const border = /^(\d+px \w+)/.exec(frame.style.border)?.[1] ?? '';
+      inner += btn('data-fb="photo-pick"', view ? 'Replace…' : 'Choose photo…', view ? 'Choose another photo' : 'Choose a photo for this spot');
+      if (view) inner += `<label class="imgbar-group"><span class="small muted">Zoom</span><input type="range" data-fb-zoom min="100" max="400" step="5" value="${Math.round(view.zoom * 100)}" aria-label="Zoom"></label>${btn('data-fb="photo-clear"', 'Remove photo', 'Empty this spot')}`;
+      inner += `${sep}<select data-fb-shape aria-label="Photo shape">${PHOTO_SHAPES.map(([k, l]) => `<option value="${k}" ${k === radius ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+      inner += `<span class="imgbar-group"><span class="small muted">Border</span><select data-fb-photoborder aria-label="Photo border">${IMG_BORDERS.filter(([k]) => k !== 'rounded').map(([k, l]) => `<option value="${k}" ${k === border ? 'selected' : ''}>${l}</option>`).join('')}</select>${ctx.colorInput('fbPhotoBorderColor', toHex(frame.style.borderTopColor) ?? '#ffffff', 'Color', 'Photo border color', border ? '' : 'hidden')}</span>`;
     } else if (type === 'line') {
       const info = ctx.lineInfo(selected.querySelector('hr, img'));
       inner += `<select data-fb-line aria-label="Line style">${ctx.lineOptions}</select>${ctx.colorInput('fbLineColor', info?.color ?? ctx.lineColor(), 'Color', 'Line color')}`;
@@ -286,6 +338,11 @@ export function createFreeEditor(root, ctx) {
     if (!img) return;
     img.style.border = kind === 'rounded' ? `3px solid ${color}` : kind ? `${kind} ${color}` : '';
     img.style.borderRadius = kind === 'rounded' ? '14px' : '';
+    ctx.changed(); place();
+  }
+  function setPhotoBorder(kind, color) {
+    const frame = selected.querySelector('[data-photo]');
+    frame.style.border = kind ? `${kind} ${color}` : '';
     ctx.changed(); place();
   }
   async function setLine({ type, color }) {
@@ -317,6 +374,8 @@ export function createFreeEditor(root, ctx) {
     if (act === 'center') { center(el); ctx.changed(); place(); }
     if (act === 'nofill') { setTextBox('', undefined); renderBar(); }
     if (act === 'replace') ctx.run(async () => { const url = await ctx.pickPicture(); if (url) { el.querySelector('img').src = url; ctx.changed(); } });
+    if (act === 'photo-pick') ctx.run(async () => { const url = await ctx.pickPicture(); if (url) setPhoto(el, url); });
+    if (act === 'photo-clear') clearPhoto(el);
   });
   const onBarColor = (e) => {
     const t = e.target;
@@ -326,9 +385,15 @@ export function createFreeEditor(root, ctx) {
     if (t.name === 'fbFill') { selected.querySelector('.fb-text').style.backgroundColor = t.value; setTextBox(undefined, undefined); }
     if (t.name === 'fbBorderColor') { const k = ctx.bar.querySelector('[data-fb-border]').value; if (k) setTextBox(undefined, k, t.value); }
     if (t.name === 'fbImgBorderColor') { const k = ctx.bar.querySelector('[data-fb-imgborder]').value; if (k) setImgBorder(k, t.value); }
+    if (t.name === 'fbPhotoBorderColor') { const k = ctx.bar.querySelector('[data-fb-photoborder]').value; if (k) setPhotoBorder(k, t.value); }
     if (t.name === 'fbLineColor' && e.type === 'change') ctx.run(() => setLine({ color: t.value }));
   };
   ctx.bar.addEventListener('input', onBarColor);
+  ctx.bar.addEventListener('input', (e) => {
+    if (!e.target.matches('[data-fb-zoom]') || !selected) return;
+    const v = photoView(selected);
+    if (v) { placePhoto(selected, { ...v, zoom: Number(e.target.value) / 100 }); ctx.changed(true); }
+  });
   ctx.bar.addEventListener('change', (e) => {
     onBarColor(e);
     const t = e.target;
@@ -336,6 +401,8 @@ export function createFreeEditor(root, ctx) {
     if (t.matches('[data-fb-border]')) { setTextBox(undefined, t.value, ctx.bar.querySelector('[name=fbBorderColor]').value); renderBar(); }
     if (t.matches('[data-fb-imgborder]')) { setImgBorder(t.value, ctx.bar.querySelector('[name=fbImgBorderColor]').value); renderBar(); }
     if (t.matches('[data-fb-line]')) ctx.run(() => setLine({ type: t.value }));
+    if (t.matches('[data-fb-shape]')) { selected.querySelector('[data-photo]').style.borderRadius = t.value; ctx.changed(); place(); }
+    if (t.matches('[data-fb-photoborder]')) { setPhotoBorder(t.value, ctx.bar.querySelector('[name=fbPhotoBorderColor]').value); renderBar(); }
   });
 
   // ---- moving and sizing ----
@@ -383,13 +450,18 @@ export function createFreeEditor(root, ctx) {
     const item = pick(e.clientX, e.clientY, e.target.closest('.fb-item'));
     if (handle && selected) {
       e.preventDefault();
-      drag = { mode: handle.dataset.h, el: selected, x: e.clientX, y: e.clientY, left: parseFloat(selected.style.left), top: parseFloat(selected.style.top), w: parseFloat(selected.style.width), moved: false };
+      drag = { mode: handle.dataset.h, el: selected, x: e.clientX, y: e.clientY, left: parseFloat(selected.style.left), top: parseFloat(selected.style.top), w: parseFloat(selected.style.width), h: parseFloat(selected.style.height), moved: false };
       return;
     }
     if (!item) { select(null); return; }
     if (item === editing) return; // typing: the mouse selects text
     e.preventDefault();
     const wasSelected = selected === item;
+    // A selected photo: dragging moves the picture inside its spot (the grip above moves the spot).
+    if (wasSelected && item.dataset.item === 'photo' && photoImg(item)) {
+      drag = { mode: 'pan', el: item, x: e.clientX, y: e.clientY, view: photoView(item), moved: false };
+      return;
+    }
     if (!wasSelected) select(item);
     drag = { mode: 'move', el: item, x: e.clientX, y: e.clientY, left: parseFloat(item.style.left), top: parseFloat(item.style.top), w: parseFloat(item.style.width), moved: false, wasSelected };
   });
@@ -405,6 +477,17 @@ export function createFreeEditor(root, ctx) {
     const cb = cardBox();
     const px = (dx / cb.width) * 100; const py = (dy / cb.height) * 100;
     const el = drag.el;
+    if (drag.mode === 'pan') {
+      // The photo's edge moves with the mouse: its offset is p × (spot size − photo size).
+      const img = photoImg(el);
+      const r = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+      const sw = el.offsetWidth; const sh = el.offsetHeight;
+      const cover = Math.max(sw, sh * r); // the photo's width when it just fills the spot
+      const iw = cover * drag.view.zoom; const ih = (cover / r) * drag.view.zoom;
+      const move = (p, d, room) => (room > 0.5 ? Math.max(0, Math.min(100, p - (d / room) * 100)) : p);
+      placePhoto(el, { ...drag.view, px: move(drag.view.px, dx, iw - sw), py: move(drag.view.py, dy, ih - sh) });
+      return;
+    }
     if (drag.mode === 'move') {
       const p = snapMove(el, drag.left + px, drag.top + py);
       el.style.left = `${p.x}%`; el.style.top = `${p.y}%`;
@@ -421,6 +504,18 @@ export function createFreeEditor(root, ctx) {
         const ratio = el.offsetHeight / el.offsetWidth;
         top = drag.top - ((w - drag.w) * ratio * cb.width) / cb.height;
       }
+      if (el.dataset.item === 'photo') {
+        // Photo spots size freely; the picture keeps covering it.
+        let h = drag.h;
+        if (m.includes('s')) h = drag.h + py;
+        if (m.includes('n')) { h = drag.h - py; }
+        h = Math.max(4, Math.min(140, h));
+        top = m.includes('n') ? drag.top + drag.h - h : drag.top;
+        el.style.height = `${pct(h)}%`;
+        el.style.width = `${pct(w)}%`; el.style.left = `${pct(left)}%`; el.style.top = `${pct(top)}%`;
+        place();
+        return;
+      }
       el.style.width = `${pct(w)}%`; el.style.left = `${pct(left)}%`; el.style.top = `${pct(top)}%`;
     }
     place();
@@ -436,7 +531,20 @@ export function createFreeEditor(root, ctx) {
   }
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
+  // The mouse wheel or trackpad zooms the selected photo.
+  canvas.addEventListener('wheel', (e) => {
+    if (selected?.dataset.item !== 'photo' || !selected.contains(e.target)) return;
+    const v = photoView(selected);
+    if (!v) return;
+    e.preventDefault();
+    placePhoto(selected, { ...v, zoom: Math.max(1, Math.min(4, v.zoom * (e.deltaY < 0 ? 1.05 : 1 / 1.05))) });
+    const z = ctx.bar.querySelector('[data-fb-zoom]');
+    if (z) z.value = String(Math.round(photoView(selected).zoom * 100));
+    ctx.changed(true);
+  }, { passive: false });
   canvas.addEventListener('dblclick', (e) => {
+    const spot = e.target.closest('.fb-item[data-item=photo]');
+    if (spot && !photoImg(spot)) { select(spot); ctx.run(async () => { const url = await ctx.pickPicture(); if (url) setPhoto(spot, url); }); return; }
     const item = e.target.closest('.fb-item');
     if (item?.dataset.item === 'text' && item !== editing) { select(item); startEditing(item, { x: e.clientX, y: e.clientY }); }
   });
@@ -480,6 +588,9 @@ export function createFreeEditor(root, ctx) {
   async function addPicture(file, at) {
     const url = file ? await ctx.uploadFile(file) : await ctx.pickPicture();
     if (!url) return;
+    addPictureAt(url, at);
+  }
+  function addPictureAt(url, at) {
     const w = 40;
     const x = at ? pct(at.x - w / 2) : 30;
     const y = at ? pct(at.y - 10) : 8;
@@ -488,26 +599,50 @@ export function createFreeEditor(root, ctx) {
   async function add(type) {
     if (type === 'text') return addItem({ type, x: 15, y: 42, w: 70, html: '<p style="text-align:center"><br></p>' }, { edit: true });
     if (type === 'image') return addPicture();
+    if (type === 'photo') {
+      const w = 40; const h = (w * shape()[0]) / shape()[1] * 0.75; // a 4:3 spot
+      return addItem({ type, x: 30, y: pct(50 - h / 2), w, h: pct(h) });
+    }
     if (type === 'line') {
       const line = (await ctx.lineHtml('thin', ctx.lineColor(), '100%')).replace(/margin:[^;"]+/, 'margin:0');
       return addItem({ type, x: 25, y: 50, w: 50, html: line });
     }
     return undefined;
   }
-  canvas.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  const dropMark = (el) => root.querySelectorAll('.fb-drop').forEach((x) => { if (x !== el) x.classList.remove('fb-drop'); });
+  canvas.addEventListener('dragover', (e) => {
+    if (![...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file')) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+    const spot = e.target.closest?.('.fb-item[data-item=photo]');
+    dropMark(spot); spot?.classList.add('fb-drop');
+  });
+  canvas.addEventListener('dragleave', (e) => { if (!canvas.contains(e.relatedTarget)) dropMark(null); });
+  canvas.addEventListener('drop', () => dropMark(null));
   canvas.addEventListener('drop', (e) => {
-    const file = [...(e.dataTransfer?.files ?? [])].find((f) => /^image\//.test(f.type));
-    if (!file) return;
+    const files = [...(e.dataTransfer?.files ?? [])].filter((f) => /^image\//.test(f.type));
+    if (!files.length) return;
     e.preventDefault();
     const cb = cardBox();
-    ctx.run(() => addPicture(file, { x: ((e.clientX - cb.left) / cb.width) * 100, y: ((e.clientY - cb.top) / cb.height) * 100 }));
+    const at = { x: ((e.clientX - cb.left) / cb.width) * 100, y: ((e.clientY - cb.top) / cb.height) * 100 };
+    // Photos dropped on a photo spot fill it, and any more fill the empty spots in turn; the rest
+    // (or any dropped elsewhere) are added as pictures.
+    const target = e.target.closest?.('.fb-item[data-item=photo]');
+    const spots = target ? [target, ...emptySpots().filter((el) => el !== target)] : emptySpots();
+    ctx.run(async () => {
+      for (const [i, file] of files.entries()) {
+        const url = await ctx.uploadFile(file);
+        if (spots[i]) setPhoto(spots[i], url);
+        else addPictureAt(url, { x: at.x + i * 4, y: at.y + i * 4 });
+      }
+    });
   });
 
   // ---- turning the card: parts keep their size on paper and are arranged to fit the new shape ----
   const r3 = (n) => Math.round(n * 1000) / 1000;
-  /** Text sizes (and a picture's width) times k. */
-  function scaleItem(el, k) {
+  /** Text sizes (and a picture's width) times k; a photo spot's height times kh. */
+  function scaleItem(el, k, kh = k) {
     if (el.dataset.item === 'image') { el.style.width = `${pct(parseFloat(el.style.width) * k)}%`; return; }
+    if (el.dataset.item === 'photo') { el.style.width = `${pct(parseFloat(el.style.width) * k)}%`; el.style.height = `${pct(parseFloat(el.style.height) * kh)}%`; return; }
     if (el.dataset.item !== 'text') return;
     const t = el.querySelector('.fb-text');
     for (const n of t.querySelectorAll('[style*="font-size"]')) {
@@ -522,10 +657,10 @@ export function createFreeEditor(root, ctx) {
     if (!els.length) return;
     const H = root.clientHeight || 1;
     const gap = 3;
-    const widest = Math.max(1, ...els.filter((el) => el.dataset.item !== 'image').map((el) => parseFloat(el.style.width)));
+    const widest = Math.max(1, ...els.filter((el) => !['image', 'photo'].includes(el.dataset.item)).map((el) => parseFloat(el.style.width)));
     const fitWidths = () => {
       for (const el of els) {
-        const ew = el.dataset.item === 'image' ? Math.min(parseFloat(el.style.width), w) : (w * parseFloat(el.style.width)) / widest;
+        const ew = ['image', 'photo'].includes(el.dataset.item) ? Math.min(parseFloat(el.style.width), w) : (w * parseFloat(el.style.width)) / widest;
         el.style.width = `${pct(ew)}%`;
         el.style.left = `${pct(x + (w - ew) / 2)}%`;
       }
@@ -545,14 +680,14 @@ export function createFreeEditor(root, ctx) {
     }
   }
   function relayout(before, wasLandscape) {
-    const [w] = shape();
+    const [w, h] = shape();
     const k = before[0] / w;
     const top = (el) => parseFloat(el.style.top) || 0;
     const side = (el) => ((parseFloat(el.style.left) || 0) + parseFloat(el.style.width) / 2 < 45 ? 0 : 1);
     const all = items().sort((a, b) => (wasLandscape ? side(a) - side(b) : 0) || top(a) - top(b));
-    for (const el of all) scaleItem(el, k);
-    const pics = all.filter((el) => el.dataset.item === 'image');
-    const rest = all.filter((el) => el.dataset.item !== 'image');
+    for (const el of all) scaleItem(el, k, before[1] / h);
+    const pics = all.filter((el) => ['image', 'photo'].includes(el.dataset.item));
+    const rest = all.filter((el) => !['image', 'photo'].includes(el.dataset.item));
     // Landscape: pictures on the left, the words on the right (a wide banner picture stays on top).
     // Portrait: one column.
     const wide = pics.some((el) => el.offsetWidth > el.offsetHeight * 1.8);
@@ -562,12 +697,45 @@ export function createFreeEditor(root, ctx) {
     cols.forEach(stack);
   }
 
+  // A card made from a card template is re-laid the template's way: its photos, pictures, text and
+  // lines in turn take the template's places for the new shape. Words left as the template had them
+  // take its wording for the new shape; changed words keep their size on paper. Parts added since
+  // stay where they are.
+  function relayoutTemplate(before, was) {
+    const side = ctx.side?.() ?? 'front';
+    const fresh = ctx.templateSide?.(tpl, side, card.orient);
+    const old = ctx.templateSide?.(tpl, side, was);
+    if (!fresh || !old) return false;
+    const k = before[0] / shape()[0];
+    const words = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/\s+/g, ' ').trim(); };
+    for (const type of ['photo', 'image', 'text', 'line']) {
+      const mine = items().filter((el) => el.dataset.item === type);
+      const to = fresh.filter((it) => it.type === type);
+      const from = old.filter((it) => it.type === type);
+      mine.forEach((el, i) => {
+        const f = to[i];
+        if (!f) { scaleItem(el, k, before[1] / shape()[1]); return; }
+        Object.assign(el.style, { left: `${f.x}%`, top: `${f.y}%`, width: `${f.w}%` });
+        if (type === 'photo') el.style.height = `${f.h}%`;
+        if (type !== 'text') return;
+        if (from[i] && words(from[i].html) === words(itemHtml(el))) {
+          const t = el.querySelector('.fb-text');
+          t.removeAttribute('style');
+          t.innerHTML = f.html;
+          unwrapBox(el);
+        } else scaleItem(el, k);
+      });
+    }
+    return true;
+  }
+
   function setCard(size, orient) {
     const before = shape();
     const was = card.orient;
     card = { size: ctx.cards[size] ? size : card.size, orient: orient === 'landscape' ? 'landscape' : 'portrait' };
     sizeCanvas();
-    if (card.orient !== was) relayout(before, was === 'landscape');
+    if (card.orient !== was && !(tpl && relayoutTemplate(before, was))) relayout(before, was === 'landscape');
+    place();
     ctx.changed();
   }
 
@@ -580,6 +748,7 @@ export function createFreeEditor(root, ctx) {
 
   return {
     load, html, select, destroy, setCard, place,
+    emptySpots: () => emptySpots().length,
     card: () => ({ ...card, shape: shape() }),
     add, addPicture: (file) => addPicture(file),
     addText: (inner) => addItem({ type: 'text', x: 15, y: 42, w: 70, html: inner }),

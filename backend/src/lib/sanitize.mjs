@@ -9,6 +9,7 @@ const LENGTHS = /^(-?\d+(\.\d+)?(px|em|rem|%|pt|in|cm|mm|cqw)?|auto)(\s+(-?\d+(\
 const COLOR = /^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.\s,%]+\)|hsla?\(\s*[\d.\s,%deg]+\)|[a-z]{3,20})$/i;
 const FONT_FAMILY = /^[\w\s'",-]{1,200}$/;
 const BORDER = /^[\w\s#().,%-]{1,80}$/;
+const POINT = /^\d+(\.\d+)?% \d+(\.\d+)?%$/;
 
 export const ALLOWED = {
   allowedTags: ['p', 'div', 'span', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'sub', 'sup', 'small', 'big', 'font', 'center',
@@ -17,9 +18,10 @@ export const ALLOWED = {
   allowedAttributes: {
     // data-box: a text box (its border style). data-line, data-line-color: a divider line's style and color.
     // Emails laid out in rows: data-rows, data-row, data-col, data-block. Invitations laid out freely:
-    // data-free (card size), data-orient, data-aspect, data-item.
+    // data-free (card size), data-orient, data-aspect, data-item, data-tpl (the card template it came from),
+    // data-photo (a photo spot's frame).
     '*': ['style', 'align', 'dir', 'title', 'data-box', 'data-line', 'data-line-color', 'data-rows', 'data-row', 'data-col', 'data-block',
-      'data-free', 'data-orient', 'data-aspect', 'data-item'],
+      'data-free', 'data-orient', 'data-aspect', 'data-item', 'data-tpl', 'data-photo'],
     a: ['href', 'target'],
     img: ['src', 'alt', 'width', 'height'],
     font: ['face', 'size', 'color'],
@@ -49,6 +51,8 @@ export const ALLOWED = {
       // Freely placed invitation parts.
       position: [/^(absolute|relative)$/], left: [LENGTH], top: [LENGTH], right: [LENGTH], bottom: [LENGTH], inset: [LENGTHS],
       'z-index': [/^\d{1,3}$/], 'box-sizing': [/^(border-box|content-box)$/],
+      // Photos cropped to fill their spot on printed cards.
+      overflow: [/^(hidden|visible|clip)$/], 'object-fit': [/^(cover|contain)$/], 'object-position': [POINT], 'transform': [/^scale\(\d+(\.\d+)?\)$/], 'transform-origin': [POINT],
     },
   },
   // Links open in a new tab and images get alt text, so emails read well without images too.

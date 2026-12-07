@@ -180,6 +180,15 @@ export function parseDesign(b) {
   if (typeof (b.html ?? '') !== 'string') throw new HttpError(400, 'Design must be HTML text');
   if (String(b.html ?? '').length > DESIGN_MAX) throw new HttpError(400, 'The design is too large. Use fewer or smaller pictures pasted as links.');
   const html = cleanDesignHtml(b.html);
+  // Printed cards: their back and (folded cards) inside, laid out like the front.
+  const sides = {};
+  for (const k of ['back', 'inside']) {
+    if (b[k] === undefined || b[k] === '') continue;
+    if (typeof b[k] !== 'string') throw new HttpError(400, 'Design must be HTML text');
+    if (b[k].length > DESIGN_MAX) throw new HttpError(400, 'The design is too large. Use fewer or smaller pictures pasted as links.');
+    const clean = cleanDesignHtml(b[k]);
+    if (clean) sides[k] = clean;
+  }
   for (const [k, label] of [['background', 'Background color'], ['color', 'Text color']]) {
     if (b[k] !== undefined && b[k] !== '' && !HEX.test(b[k])) throw new HttpError(400, `${label} must look like #ffffff`);
   }
@@ -191,7 +200,7 @@ export function parseDesign(b) {
   const template = typeof b.template === 'string' && /^[a-z0-9-]{1,40}$/.test(b.template) ? b.template : undefined;
   const customId = typeof b.customId === 'string' && /^[a-z0-9]{1,40}$/.test(b.customId) ? b.customId : undefined;
   return {
-    html, background: b.background || undefined, color: b.color || undefined, font: b.font || undefined,
+    html, ...sides, background: b.background || undefined, color: b.color || undefined, font: b.font || undefined,
     border: b.border && b.border !== 'none' ? b.border : undefined, borderColor: b.border && b.border !== 'none' ? b.borderColor || undefined : undefined,
     name: name || undefined, template, customId,
   };
@@ -201,7 +210,7 @@ export function parseDesign(b) {
 // many for invitations, to start occasions from. Saving a design in the Designer saves it here by its
 // name: the same name replaces it, a new name takes another place.
 export const CUSTOM_MAX = 3;
-const DESIGN_KINDS = { email: 'email', invite: 'invitation' };
+const DESIGN_KINDS = { email: 'email', invite: 'invitation', card: 'card' };
 
 export const PROFILE_DEFAULTS = {
   firstName: '', lastName: '', emailFromName: '',
@@ -992,7 +1001,7 @@ export function createApi({ repo, verify, mailer, appUrl, files, media, director
 
   route('POST', '/designs', async ({ user, body }) => {
     const kind = body.kind;
-    if (!DESIGN_KINDS[kind]) throw new HttpError(400, 'Kind must be email or invite');
+    if (!DESIGN_KINDS[kind]) throw new HttpError(400, 'Kind must be email, invite or card');
     const name = str(body.name, 'Design name', { max: 60, required: true });
     const { name: _n, template: _t, customId: _c, ...design } = parseDesign(body.design ?? {});
     const mine = await listCustom(user, kind);

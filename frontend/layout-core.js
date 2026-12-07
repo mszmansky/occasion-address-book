@@ -93,15 +93,37 @@ export const ptToCqw = (pt, cardWidthIn) => (pt * 100) / (72 * cardWidthIn);
 export const cqwToPt = (cqw, cardWidthIn) => (cqw * 72 * cardWidthIn) / 100;
 
 /**
- * A free layout as HTML. layout: { size (a card key), orient, shape: [w, h] in inches,
- * items: [{ type: 'text' | 'image' | 'line', x, y, w (percent), z, html }] } — html is the part's own markup.
+ * A free layout as HTML. layout: { size (a card key), orient, shape: [w, h] in inches, tpl (the card
+ * template it came from), items: [{ type: 'text' | 'image' | 'line' | 'photo', x, y, w, h (percent;
+ * h only for photo spots), z, html }] } — html is the part's own markup.
  */
-export function freeHtml({ size = 'card5x7', orient = 'portrait', shape = [5, 7], items = [] }) {
+export function freeHtml({ size = 'card5x7', orient = 'portrait', shape = [5, 7], tpl = '', items = [] }) {
   const parts = items.map((it, i) => {
-    const type = ['text', 'image', 'line'].includes(it.type) ? it.type : 'text';
+    const type = ['text', 'image', 'line', 'photo'].includes(it.type) ? it.type : 'text';
     const z = Math.max(1, Math.min(999, Math.round(Number(it.z) || i + 1)));
     const align = type === 'text' && it.align ? `;text-align:${it.align}` : '';
-    return `<div data-item="${type}" style="position:absolute;left:${num(it.x)}%;top:${num(it.y)}%;width:${num(it.w)}%;z-index:${z}${align}">${it.html ?? ''}</div>`;
+    const h = type === 'photo' ? `;height:${num(it.h)}%` : '';
+    return `<div data-item="${type}" style="position:absolute;left:${num(it.x)}%;top:${num(it.y)}%;width:${num(it.w)}%${h};z-index:${z}${align}">${it.html ?? ''}</div>`;
   }).join('');
-  return `<div data-free="${esc(size)}" data-orient="${orient === 'landscape' ? 'landscape' : 'portrait'}" data-aspect="${num(shape[0])}:${num(shape[1])}" style="position:absolute;inset:0">${parts}</div>`;
+  const from = /^[a-z0-9-]{1,40}$/.test(tpl) ? ` data-tpl="${tpl}"` : '';
+  return `<div data-free="${esc(size)}" data-orient="${orient === 'landscape' ? 'landscape' : 'portrait'}" data-aspect="${num(shape[0])}:${num(shape[1])}"${from} style="position:absolute;inset:0">${parts}</div>`;
+}
+
+/**
+ * A photo spot's inside: a frame that crops its picture to fill it, whatever its shape. px, py: the
+ * point of the picture (percent across and down) lined up with the same point of the spot; zoom:
+ * how much closer than just filling it (1 or more), around that point. No picture yet: a light gray
+ * box. radius: the frame's corners ('50%' for a circle or oval); border: e.g. '4px solid #ffffff'.
+ */
+export function photoHtml({ src = '', px = 50, py = 50, zoom = 1, radius = '', border = '' } = {}) {
+  const frame = `position:absolute;inset:0;overflow:hidden${radius ? `;border-radius:${radius}` : ''}${border ? `;border:${border}` : ''}${src ? '' : ';background-color:rgba(128,128,128,0.2)'}`;
+  return `<div data-photo style="${frame}">${src ? photoImgHtml(src, { px, py, zoom }) : ''}</div>`;
+}
+export function photoImgHtml(src, { px = 50, py = 50, zoom = 1 } = {}) {
+  return `<img src="${esc(src)}" alt="" style="${photoImgStyle({ px, py, zoom })}">`;
+}
+/** The style that places a photo in its spot (see photoHtml). */
+export function photoImgStyle({ px = 50, py = 50, zoom = 1 } = {}) {
+  const at = `${num(Math.max(0, Math.min(100, px)))}% ${num(Math.max(0, Math.min(100, py)))}%`;
+  return `position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:${at};transform:scale(${num(Math.max(1, Math.min(4, zoom)), 3)});transform-origin:${at}`;
 }

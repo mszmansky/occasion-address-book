@@ -1343,3 +1343,17 @@ body.rb-dragging-now, body.rb-dragging-now * { cursor: grabbing !important; user
 .btn.del-btn:hover, .icon-btn.del-btn:hover { border-color: var(--delete); background: color-mix(in srgb, var(--delete) 10%, var(--surface)); }
 
 .icon-slot { display: inline-block; width: 30px; height: 30px; flex: none; }
+
+/* Photo spots on printed cards: sized freely; empty ones show a picture sign; a selected one with a
+   photo shows the grip for moving the spot (dragging inside moves the photo). */
+.fb-frame[data-type=photo] .fb-h-n, .fb-frame[data-type=photo] .fb-h-s { display: block; left: 50%; margin-left: -5px; cursor: ns-resize; }
+.fb-frame[data-type=photo] .fb-h-n { top: -6px; }
+.fb-frame[data-type=photo] .fb-h-s { bottom: -6px; }
+.fb-item[data-item=photo].fb-selected [data-photo] img { cursor: grab; }
+.fb-item[data-item=photo] [data-photo]:empty::after, .tpl-prev [data-photo]:empty::after {
+  content: ''; position: absolute; inset: 0; margin: auto; width: 34%; max-width: 44px; aspect-ratio: 1; opacity: .5;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1.75' y='2.75' width='12.5' height='10.5' rx='1.5' fill='none' stroke='%23555' stroke-width='1.1'/%3E%3Ccircle cx='5.5' cy='6.25' r='1.25' fill='%23555'/%3E%3Cpath d='m2.5 12 3.8-3.8 2.4 2.4 1.8-1.8L13.5 12' fill='none' stroke='%23555' stroke-width='1.1' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.fb-item[data-item=photo].fb-drop { outline: 2px solid #2563eb; outline-offset: 2px; }
+.preview-side { text-align: center; margin: 14px 0 6px; }
+.preview-side:first-child { margin-top: 0; }
+.tb-side { font-size: 13px; padding: 0 10px; }

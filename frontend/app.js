@@ -15,10 +15,11 @@ import { FLOURISHES, drawFlourish, flourishByLabel } from './ornaments.js';
 import {
   BORDERS, FONTS, FIELDS as DESIGN_FIELDS, DESIGN_DEFAULTS, borderByKey, fieldValues, fontByKey, fontLink, isFreeDesign, renderDesign, starterHtml,
 } from './design-core.js';
-import { ROW_LAYOUTS, cqwToPt, ptToCqw } from './layout-core.js';
+import { ROW_LAYOUTS, cqwToPt, ptToCqw, freeHtml, cardShape } from './layout-core.js';
 import { createRowsEditor, LAYOUT_ICON } from './designer-rows.js';
 import { createFreeEditor } from './designer-free.js';
 import { TEMPLATES, TEMPLATE_THEMES, artFile, artSize, artSvg, templateById, templateDesign } from './invite-templates.js';
+import { CARD_MEDIA, CARD_TEMPLATES, CARD_THEMES, cardArtSize, cardArtSvg, cardDesign, cardSideLayout, cardTemplateById } from './card-templates.js';
 
 const cfg = window.APP_CONFIG ?? {};
 const root = document.getElementById('root');
@@ -1774,8 +1775,9 @@ function occasionModal(o) {
         <label>Time <span class="muted">(optional)</span><input name="time" maxlength="40" value="${val(o.time)}"></label>
       </div>
     </fieldset>
-    <fieldset class="stack" data-kinds="invite email" ${kind === 'card' ? 'hidden' : ''}><legend>Design</legend>
-      ${templatePicker(o)}
+    <fieldset class="stack"><legend>Design</legend>
+      <div class="stack" data-tpl-picker>${templatePicker(o)}</div>
+      <div data-kinds="card" ${kind === 'card' ? '' : 'hidden'}><button type="button" class="btn" data-action="design-from-edit" title="Open the Designer with the current design">${BRUSH} Design card…</button></div>
       <div data-kinds="invite" ${kind === 'invite' ? '' : 'hidden'}><button type="button" class="btn" data-action="design-from-edit" title="Open the Designer with the current design">${BRUSH} Design invitation…</button></div>
       <div data-kinds="email" ${kind === 'email' ? '' : 'hidden'}><button type="button" class="btn" data-action="design-from-edit" title="Open the Designer with the current design">${BRUSH} Design email…</button></div>
     </fieldset>
@@ -1813,16 +1815,23 @@ function occasionModal(o) {
 // On the Edit occasion screen, the Design section's list ("Emails" or "Invitations", by Type) has
 // the template themes and "Custom Emails / Invitations": the person's own named designs, up to
 // CUSTOM_MAX of each, saved from the Designer. Clicking one picks it; Save puts it on the occasion.
-const TPL_KEY = 'oab.tplTheme';
 const CUSTOM = 'custom';
 const CUSTOM_MAX = 3;
 // The Blank card in the custom list: opens an empty page in the Designer.
 const BLANK = 'blank';
 const BLANK_DESIGN = { ...DESIGN_DEFAULTS, html: '<p><br></p>' };
 const svgDataUrl = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-const designKind = (kind) => (kind === 'invite' ? 'invite' : 'email');
-const kindWord = (kind) => (designKind(kind) === 'invite' ? 'Invitations' : 'Emails');
-const customLabel = (kind) => `Custom ${designKind(kind) === 'invite' ? 'Invitation' : 'Email'} Designs`;
+const designKind = (kind) => (kind === 'invite' || kind === 'card' ? kind : 'email');
+const kindWord = (kind) => ({ invite: 'Invitations', card: 'Cards', email: 'Emails' })[designKind(kind)];
+const customLabel = (kind) => `Custom ${({ invite: 'Invitation', card: 'Card', email: 'Email' })[designKind(kind)]} Designs`;
+// The templates offered for a kind: printed cards have their own (photo cards); invitations and
+// emails share theirs. preview: a template as a design with its picture shown from here.
+const TEMPLATE_SETS = {
+  card: { themes: CARD_THEMES, list: CARD_TEMPLATES, byId: cardTemplateById, key: 'oab.cardTheme', preview: (t) => cardDesign(t, { art: svgDataUrl(cardArtSvg(t)) }) },
+  other: { themes: TEMPLATE_THEMES, list: TEMPLATES, byId: templateById, key: 'oab.tplTheme', preview: (t) => templateDesign(t, artFile(t) || svgDataUrl(artSvg(t))) },
+};
+const templateSet = (kind) => (designKind(kind) === 'card' ? TEMPLATE_SETS.card : TEMPLATE_SETS.other);
+const anyTemplate = (id) => templateById(id) ?? cardTemplateById(id);
 
 let customDesigns = null; // the person's custom designs, once loaded
 async function loadCustomDesigns(force = false) {
@@ -1846,15 +1855,16 @@ function designCard(id, name, design, values, { current = false, removable = fal
 
 function templatePicker(o) {
   const kind = kindOf(o);
+  const set = templateSet(kind);
   const cur = currentKey(o);
-  let theme = TEMPLATE_THEMES[0];
-  try { const saved = localStorage.getItem(TPL_KEY); if (saved === CUSTOM || TEMPLATE_THEMES.includes(saved)) theme = saved; } catch { /* default */ }
-  if (cur) theme = cur.startsWith(`${CUSTOM}:`) ? CUSTOM : templateById(cur)?.theme ?? theme; // open where the current design is
+  let theme = set.themes[0];
+  try { const saved = localStorage.getItem(set.key); if (saved === CUSTOM || set.themes.includes(saved)) theme = saved; } catch { /* default */ }
+  if (cur) theme = cur.startsWith(`${CUSTOM}:`) ? CUSTOM : set.byId(cur)?.theme ?? theme; // open where the current design is
   const values = previewValues(o);
-  return `<label><span data-design-list-label>${kindWord(kind)}</span><select name="tplTheme" data-tpl-theme>${TEMPLATE_THEMES.map((th) => `<option ${th === theme ? 'selected' : ''}>${esc(th)}</option>`).join('')}
+  return `<label><span data-design-list-label>${kindWord(kind)}</span><select name="tplTheme" data-tpl-theme>${set.themes.map((th) => `<option ${th === theme ? 'selected' : ''}>${esc(th)}</option>`).join('')}
       <option value="${CUSTOM}" data-custom-option ${theme === CUSTOM ? 'selected' : ''}>${customLabel(kind)}</option></select></label>
-    <div class="tpl-grids">${TEMPLATE_THEMES.map((th) => `<div class="tpl-grid" data-tpl="${esc(th)}" ${th === theme ? '' : 'hidden'}>${TEMPLATES.filter((t) => t.theme === th)
-    .map((t) => designCard(t.id, t.name, templateDesign(t, artFile(t) || svgDataUrl(artSvg(t))), values, { current: cur === t.id })).join('')}</div>`).join('')}
+    <div class="tpl-grids">${set.themes.map((th) => `<div class="tpl-grid" data-tpl="${esc(th)}" ${th === theme ? '' : 'hidden'}>${set.list.filter((t) => t.theme === th)
+    .map((t) => designCard(t.id, t.name, set.preview(t), values, { current: cur === t.id })).join('')}</div>`).join('')}
       <div class="tpl-grid" data-tpl="${CUSTOM}" data-custom-grid ${theme === CUSTOM ? '' : 'hidden'}><p class="muted small" style="margin:0">Loading…</p></div></div>`;
 }
 
@@ -1887,7 +1897,8 @@ function markCurrent(form, id) {
 
 function showTemplateTheme(theme) {
   modal.querySelectorAll('.tpl-grid').forEach((g) => { g.hidden = g.dataset.tpl !== theme; });
-  try { localStorage.setItem(TPL_KEY, theme); } catch { /* not remembered */ }
+  const kind = modal.querySelector('form')?.elements.kind?.value;
+  try { localStorage.setItem(templateSet(kind).key, theme); } catch { /* not remembered */ }
 }
 
 // Draws an SVG picture as a PNG (mail apps can't show SVG).
@@ -1904,6 +1915,14 @@ async function svgToPng(svg, w, h) {
 // uploaded like any other; a custom design is used as saved. Either keeps its name and where it's from.
 async function designFromTemplate(id) {
   if (id === BLANK) return { ...BLANK_DESIGN, name: '' };
+  const card = cardTemplateById(id);
+  if (card) {
+    // A photo card: its decoration is drawn here and uploaded like any picture.
+    const scale = 6;
+    const [w, h] = cardArtSize(card);
+    const art = card.art ? await uploadPicture(await svgToPng(cardArtSvg(card, scale), w * scale, h * scale), 'image/png') : '';
+    return { ...cardDesign(card, { art }), name: card.name, template: card.id };
+  }
   if (id.startsWith(`${CUSTOM}:`)) {
     const d = (await loadCustomDesigns()).find((x) => x.id === id.slice(CUSTOM.length + 1));
     if (!d) throw new Error('That custom design is no longer available');
@@ -1924,7 +1943,7 @@ async function designFromTemplate(id) {
   }
   return { ...templateDesign(t, url), name: t.name, template: t.id };
 }
-const pickedName = (id) => (id === BLANK ? 'Blank' : id.startsWith(`${CUSTOM}:`) ? customDesigns?.find((x) => x.id === id.slice(CUSTOM.length + 1))?.name ?? 'custom design' : templateById(id)?.name ?? 'template');
+const pickedName = (id) => (id === BLANK ? 'Blank' : id.startsWith(`${CUSTOM}:`) ? customDesigns?.find((x) => x.id === id.slice(CUSTOM.length + 1))?.name ?? 'custom design' : anyTemplate(id)?.name ?? 'template');
 
 async function openDesigner(templateId) {
   if (!templateId) return designModal(null, { fromEdit: true });
@@ -1932,7 +1951,7 @@ async function openDesigner(templateId) {
   try {
     const design = await designFromTemplate(templateId);
     // A template changed in the Designer is saved as your own: "Custom Champagne".
-    if (templateById(templateId)) design.name = `Custom ${design.name}`;
+    if (anyTemplate(templateId)) design.name = `Custom ${design.name}`;
     return designModal(design, { fromEdit: true });
   } catch (e) {
     return toast(e.message, true);
@@ -1955,7 +1974,7 @@ async function saveOccasion(form, { thenDesign = false } = {}) {
   const isNew = form.dataset.form === 'occasion-new';
   // A template picked on this screen becomes the design on Save (or opens in the Designer from the
   // Design button). An email needs one or a saved design.
-  const picked = ['invite', 'email'].includes(body.kind) ? form.dataset.template || '' : '';
+  const picked = form.dataset.template || '';
   // Blank only opens an empty page in the Designer; Save on its own doesn't put an empty design on the occasion.
   const template = picked === BLANK ? '' : picked;
   const hasDesign = !isNew && Boolean(state.occ?.occasion?.design?.html);
@@ -2021,6 +2040,7 @@ const myEnvelopes = () => usedEnvelopes(state.me?.profile?.print?.envelopes).map
 const myLabels = (group) => usedLabels(state.me?.profile?.print?.labels).filter((k) => LABEL_SHEETS[k].group === group).map((k) => [k, LABEL_SHEETS[k].name]);
 const PRINT_MEDIA = {
   get invitations() { return Object.entries(INVITE_MEDIA).map(([k, m]) => [k, m.name]); },
+  get cards() { return Object.entries(CARD_MEDIA).map(([k, m]) => [k, m.name]); },
   get addresses() { return [...myLabels('Address labels'), ...myLabels('Shipping and large labels'), ...myEnvelopes(), ['checklist', 'Occasion Report']]; },
   get return() { return [...myLabels('Return address labels'), ...myLabels('Address labels'), ...myLabels('Shipping and large labels'), ...myEnvelopes()]; },
 };
@@ -2058,6 +2078,7 @@ function printModal() {
   const hasReturn = returnLines().length > 0;
   const invite = kindOf(o) === 'invite';
   const designed = Boolean(o.design?.html);
+  const cards = kindOf(o) === 'card' && designed; // printed cards designed in the Card Designer
   // Return labels: the last design picked, shown in its theme.
   const retStyle = labelStyle(printPrefs().retStyle).id;
   const retTheme = labelStyle(retStyle).group;
@@ -2065,7 +2086,8 @@ function printModal() {
   openModal('Print', `
     <div class="print-what"><span class="field-label">Print</span><div class="seg fp-seg" role="radiogroup" aria-label="Print">
       ${invite ? whatChoice('invitations', 'Invitations', { checked: designed, disabled: !designed }) : ''}
-      ${whatChoice('addresses', 'Addresses', { checked: !(invite && designed) })}
+      ${cards ? whatChoice('cards', 'Cards', { checked: true }) : ''}
+      ${whatChoice('addresses', 'Addresses', { checked: !(invite && designed) && !cards })}
       ${whatChoice('return', 'Return addresses', { disabled: !hasReturn })}
     </div></div>
     ${invite && !designed ? '<p class="small muted" style="margin:0">Design the invitation (Edit › Design invitation…) to print it.</p>' : ''}
@@ -2092,6 +2114,7 @@ function printModal() {
     <label data-for="count">How many<input name="count" type="number" min="1" max="500" value="${Math.max(1, tags.size)}" style="max-width:110px"></label>
     <label data-for="start">Start on label number<input name="start" type="number" min="1" max="30" value="1" style="max-width:110px"></label>
     <label class="check" data-for="back"><input type="checkbox" name="withBack" checked> Print the address on the back</label>
+    <label data-for="cardback">On the back<select name="cardBack"></select></label>
     <label class="check" data-for="ret"><input type="checkbox" name="withReturn" ${hasReturn ? 'checked' : 'disabled'}> Return address in the corner</label>
     <label class="check" data-for="outline"><input type="checkbox" name="outline"> Draw outlines (test print on plain paper)</label>
     <div data-after hidden class="notice"></div>`, {
@@ -2158,8 +2181,8 @@ function syncPrintForm({ whatChanged = false } = {}) {
     // addresses start on the first return-address label sheet (the list's first), and the others from
     // their last choice.
     // Invitations laid out on a card start on that card, the way it was laid out.
-    const card = what === 'invitations' ? /data-free="([^"]+)"[^>]*data-orient="(\w+)"/.exec(state.occ?.occasion?.design?.html ?? '') : null;
-    const keep = card ? card[1] : isEnvelope(f.media.value) && what !== 'invitations' ? f.media.value : what === 'return' ? options[0][0] : printPrefs()[what];
+    const card = what === 'invitations' || what === 'cards' ? /data-free="([^"]+)"[^>]*data-orient="(\w+)"/.exec(state.occ?.occasion?.design?.html ?? '') : null;
+    const keep = card ? card[1] : isEnvelope(f.media.value) && !['invitations', 'cards'].includes(what) ? f.media.value : what === 'return' ? options[0][0] : printPrefs()[what];
     f.media.innerHTML = options.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
     f.media.value = options.some(([k]) => k === keep) ? keep : options[0][0];
     if (card) { const r = form.querySelector(`[name=orient][value="${card[2]}"]`); if (r) r.checked = true; }
@@ -2167,12 +2190,20 @@ function syncPrintForm({ whatChanged = false } = {}) {
   const media = f.media.value;
   const postcard = what === 'invitations' && INVITE_MEDIA[media]?.postcard;
   const show = (k, on) => { form.querySelector(`[data-for=${k}]`).hidden = !on; };
-  const envelope = isEnvelope(media) && what !== 'invitations';
+  const envelope = isEnvelope(media) && !['invitations', 'cards'].includes(what);
+  // Printed cards: what goes on the back of flat cards (folded cards have theirs on the same sheet).
+  const backs = what === 'cards' ? cardBackOptions(CARD_MEDIA[media]) : [];
+  if (what === 'cards') {
+    const was = f.cardBack.value || printPrefs().cardBack;
+    f.cardBack.innerHTML = backs.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+    f.cardBack.value = backs.some(([k]) => k === was) ? was : backs[0]?.[0] ?? 'none';
+  }
+  show('cardback', backs.length > 1);
   const retOnly = what === 'return' && envelope && f.retOnly.checked; // envelopes to address by hand
   show('retonly', what === 'return' && envelope);
   show('count', retOnly);
   show('who', what !== 'return' || (envelope && !retOnly));
-  show('orient', what === 'invitations');
+  show('orient', what === 'invitations' || what === 'cards');
   const sheet = LABEL_SHEETS[media];
   show('start', Boolean(sheet));
   if (sheet) f.start.max = String(sheet.cols * sheet.rows);
@@ -2182,8 +2213,8 @@ function syncPrintForm({ whatChanged = false } = {}) {
   // Hidden previews can't be measured, so they're fitted once they show.
   if (styled) requestAnimationFrame(() => form.querySelectorAll('.lbl-prev').forEach(fitLabel));
   show('back', Boolean(postcard));
-  show('ret', (what === 'addresses' && envelope) || Boolean(postcard && f.withBack.checked));
-  show('outline', Boolean(sheet) || isEnvelope(media) || media === 'avery8387');
+  show('ret', (what === 'addresses' && envelope) || Boolean(postcard && f.withBack.checked) || (what === 'cards' && backs.length > 1 && f.cardBack.value === 'address'));
+  show('outline', Boolean(sheet) || (isEnvelope(media) && what !== 'cards') || media === 'avery8387');
 }
 
 function chosenHouseholds(f, { needAddress }) {
@@ -2310,6 +2341,103 @@ async function printInvitations(form, win) {
   return undefined;
 }
 
+// Printed cards: what can go on the back of a flat card: its designed back, the address (postcards),
+// or nothing. Folded cards print their back with the front.
+function cardBackOptions(media) {
+  if (!media || media.folded) return [];
+  const o = state.occ.occasion;
+  return [
+    ...(/data-item=/.test(o.design?.back ?? '') ? [['design', "The card's back"]] : []),
+    ...(media.postcard ? [['address', 'The address']] : []),
+    ['none', 'Nothing'],
+  ];
+}
+
+// Printed cards: the card filled in for each household. Flat cards print one per cell of the stock,
+// with the card's back or the address on the back (two-sided, flip on the long edge). Folded cards:
+// a Letter sheet each, the back and front side by side on the outside, then the inside on the other
+// side of the sheet (two-sided, flip on the short edge).
+async function printCards(form, win) {
+  const f = form.elements;
+  const o = state.occ.occasion;
+  const media = CARD_MEDIA[f.media.value] ?? CARD_MEDIA.card5x7;
+  const backKind = media.folded ? 'none' : f.cardBack.value || 'none';
+  const { households, skipped } = chosenHouseholds(f, { needAddress: backKind === 'address' });
+  const problem = !households.length ? (skipped.length ? 'Nobody chosen has a complete mailing address for the back.' : 'Nobody to print for.')
+    : !o.design?.html ? 'Design the card first.' : '';
+  if (problem) { win.close(); return modalError(problem); }
+  skippedToast(skipped);
+  const landscape = f.orient.value === 'landscape';
+  const values = (h) => fieldValues({ occasion: o, greeting: greetingFor(h, inviteGreetStyle(o)), fromName: fromName() });
+  const side = (h, html) => renderDesign({ ...o.design, html }, values(h), { padding: `${media.pad}in`, fill: true });
+  const hasInside = /data-item=/.test(o.design.inside ?? '');
+  const hasBack = /data-item=/.test(o.design.back ?? '');
+  const outline = f.outline?.checked ? ' outlined' : '';
+  let sheet; let body;
+  // A panel: content w × h inches at (x, y) on the sheet, turned by deg (0, 90, -90 or 180).
+  const panel = (x, y, w, h, html, deg = 0) => {
+    const turned = deg === 90 || deg === -90;
+    const [iw, ih] = turned ? [h, w] : [w, h];
+    const move = { 0: '', 90: `translate(${w}in,0) rotate(90deg)`, '-90': `translate(0,${h}in) rotate(-90deg)`, 180: `translate(${w}in,${h}in) rotate(180deg)` }[deg];
+    return `<div class="cell${outline}" style="left:${x}in;top:${y}in;width:${w}in;height:${h}in"><div class="turned" style="width:${iw}in;height:${ih}in;transform:${move}">${html}</div></div>`;
+  };
+  if (media.folded) {
+    // Portrait cards fold down the middle of a landscape sheet; landscape cards across a portrait one.
+    const [pw, ph] = landscape ? [media.card[1], media.card[0]] : media.card;
+    sheet = landscape ? [pw, ph * 2] : [pw * 2, ph];
+    const pages = [];
+    for (const h of households) {
+      const back = hasBack ? side(h, o.design.back) : '';
+      pages.push(landscape
+        ? panel(0, 0, pw, ph, back, 180) + panel(0, ph, pw, ph, side(h, o.design.html))
+        : panel(0, 0, pw, ph, back) + panel(pw, 0, pw, ph, side(h, o.design.html)));
+      if (hasInside) pages.push(landscape ? panel(0, ph, pw, ph, side(h, o.design.inside)) : panel(pw, 0, pw, ph, side(h, o.design.inside)));
+    }
+    body = pages.map((pg) => `<section class="sheet">${pg}</section>`).join('');
+  } else {
+    const layout = inviteLayout(media, f.orient.value);
+    const [cw, ch] = layout.card;
+    sheet = layout.sheet;
+    const ret = backKind === 'address' && f.withReturn.checked ? returnLines() : [];
+    const front = (h) => side(h, o.design.html);
+    // Two-sided on the long edge: a back turned the other way round from its front lines up with it.
+    const back = (h) => (backKind === 'design' ? { html: side(h, o.design.back), deg: layout.rotateFront ? -90 : 0 }
+      : { html: `<div class="back">${ret.length ? `<div class="ret">${ret.map(esc).join('<br>')}</div>` : ''}<div class="to">${addressLines(addressName(h, o), h.address).map(esc).join('<br>')}</div></div>`, deg: cw < ch ? 90 : 0 });
+    const backs = backKind !== 'none' && (backKind !== 'design' || hasBack);
+    body = invitePages(households.length, media, { backs }).map((pg) => `<section class="sheet">${pg.cells.map((i, c) => {
+      if (i === null) return '';
+      const x = (c % media.cols) * cw;
+      const y = Math.floor(c / media.cols) * ch;
+      if (pg.side === 'front') return panel(x, y, cw, ch, front(households[i]), layout.rotateFront ? 90 : 0);
+      const b = back(households[i]);
+      return panel(x, y, cw, ch, b.html, b.deg);
+    }).join('')}</section>`).join('');
+  }
+  lastPrinted = households.map((h) => h.id);
+  showAfterPrint(`${plural(households.length, 'card')} opened in a new tab.`);
+  await printPages(win, {
+    title: `${o.name} - cards`,
+    fontHref: fontLink(o.design),
+    body,
+    css: `
+      @page { size: ${sheet[0]}in ${sheet[1]}in; margin: 0; }
+      html, body { margin: 0; }
+      .sheet { position: relative; width: ${sheet[0]}in; height: ${sheet[1]}in; overflow: hidden; break-after: page; page-break-after: always; background: #fff; }
+      .sheet:last-child { break-after: auto; page-break-after: auto; }
+      .cell { position: absolute; overflow: hidden; box-sizing: border-box; }
+      .cell.outlined { outline: 1px dashed #9a9a9a; outline-offset: -1px; }
+      .turned { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+      .turned > .design { height: 100%; box-sizing: border-box; }
+      .design.design-free p { margin: 0; }
+      .back { position: absolute; inset: 0; font-family: Helvetica, Arial, sans-serif; color: #000; }
+      .back .ret { position: absolute; left: 0.3in; top: 0.3in; max-width: 45%; font-size: 8pt; line-height: 1.25; }
+      .back .to { position: absolute; left: 46%; top: 47%; transform: translateY(-50%); max-width: 50%; font-size: 12pt; line-height: 1.3; overflow-wrap: anywhere; }
+      @media screen { body { background: #8a8a8a; padding: 16px 0; } .sheet { margin: 0 auto 16px; box-shadow: 0 2px 10px rgba(0,0,0,.35); } }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }`,
+  });
+  return undefined;
+}
+
 // The Address book report: the households shown, numbered, with everything on their cards.
 async function printAddressBook() {
   const win = window.open('', '_blank');
@@ -2331,10 +2459,11 @@ async function runPrint(form) {
   const envelope = isEnvelope(media);
   // On envelopes, the return address goes in the corner (always, from Return addresses).
   const envReturn = envelope && (what === 'return' || f.withReturn.checked);
-  savePrintPref({ [what]: media, ...(what === 'invitations' ? { orient: f.orient.value } : {}), ...(what === 'return' ? { retStyle } : {}) });
+  savePrintPref({ [what]: media, ...(what === 'invitations' ? { orient: f.orient.value } : {}), ...(what === 'return' ? { retStyle } : {}), ...(what === 'cards' && f.cardBack.value ? { cardBack: f.cardBack.value } : {}) });
   const win = openPrintTab();
   if (!win) return undefined;
   if (what === 'invitations') return printInvitations(form, win);
+  if (what === 'cards') return printCards(form, win);
   const print = state.me?.profile?.print ?? {};
   const outline = f.outline.checked;
   const labelOpts = { offsetX: print.labelOffsetX ?? 0, offsetY: print.labelOffsetY ?? 0, outline };
@@ -2504,6 +2633,7 @@ const pickPicture = () => new Promise((resolve, reject) => {
 });
 
 const ADD_ICONS = {
+  photo: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 4.5v-2a1 1 0 0 1 1-1h2M11.5 1.5h2a1 1 0 0 1 1 1v2M14.5 11.5v2a1 1 0 0 1-1 1h-2M4.5 14.5h-2a1 1 0 0 1-1-1v-2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6" cy="6.5" r="1.2" fill="currentColor"/><path d="m3.5 11.5 3-3 2 2 1.5-1.5 2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
   text: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3 3.5h10M8 3.5v9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   image: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="5.5" cy="6.25" r="1.25" fill="currentColor"/><path d="m2.5 12 3.8-3.8 2.4 2.4 1.8-1.8L13.5 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
   line: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 8h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M2 4.5h4M2 11.5h7" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>',
@@ -2515,15 +2645,17 @@ const ADD_ICONS = {
 function designModal(start = null, { fromEdit = false } = {}) {
   const o = state.occ.occasion;
   const email = kindOf(o) === 'email';
+  const card = kindOf(o) === 'card'; // a printed card: photos, and a back (and inside, folded)
   const d = { ...DESIGN_DEFAULTS, ...(start ?? o.design ?? {}) };
-  const html = start?.html ?? o.design?.html ?? starterHtml(o.invite?.message);
+  const html = start?.html ?? o.design?.html ?? (card ? '<p><br></p>' : starterHtml(o.invite?.message));
+  const media = card ? CARD_MEDIA : INVITE_MEDIA;
   loadAllFonts();
   loadFont(d);
   const colorInput = (name, value, label, title, extra = '') => `<span class="tb-swatch" ${extra}><span class="tb-label">${label}</span><button type="button" class="tb-color" data-color-for="${name}" title="${title}" aria-label="${title}" aria-haspopup="dialog" style="background:${esc(value)}"></button><input type="color" name="${name}" value="${esc(value)}" data-design="${name}" class="native-color" tabindex="-1" aria-hidden="true"></span>`;
   const designName = start?.name ?? o.design?.name ?? '';
   const addBtn = (type, label, title) => `<button type="button" class="tb tb-add" data-add="${type}" title="${title}">${ADD_ICONS[type]} <span>${label}</span></button>`;
   const sizes = email ? FONT_SIZES : PT_SIZES.map((pt) => [`${pt}pt`, `${pt} pt`]);
-  openModal(email ? 'Email Designer' : 'Invitation Designer', `
+  openModal(email ? 'Email Designer' : card ? 'Card Designer' : 'Invitation Designer', `
     <label class="design-namebar">Name<input name="designName" maxlength="60" value="${val(designName)}" autocomplete="off"></label>
     <div class="design-toolbar" role="toolbar" aria-label="Formatting">
       <span class="tb-group">
@@ -2548,11 +2680,13 @@ function designModal(start = null, { fromEdit = false } = {}) {
       <span class="tb-break"></span>
       ${addBtn('text', 'Text', email ? 'Add text (click, or drag onto the page)' : 'Add a text box')}
       ${addBtn('image', 'Picture', email ? 'Add a picture (click, or drag onto the page)' : 'Add a picture')}
+      ${card ? addBtn('photo', 'Photo', 'Add a photo spot') : ''}
       ${addBtn('line', 'Line', email ? 'Add a line (click, or drag onto the page)' : 'Add a line')}
       ${email ? addBtn('spacer', 'Space', 'Add space (click, or drag onto the page)') : ''}
       ${email ? `<span class="tb-rowadd"><span class="tb-label">Row</span>${Object.keys(ROW_LAYOUTS).map((k) => `<button type="button" class="tb" data-add-row="${k}" title="Add a row: ${esc(ROW_LAYOUTS[k].label)} (click, or drag onto the page)" aria-label="Add a row: ${esc(ROW_LAYOUTS[k].label)}">${LAYOUT_ICON(k)}</button>`).join('')}</span>` : ''}
       <span class="tb-spacer"></span>
-      ${email ? '' : `<label class="tb-swatch"><span class="tb-label">Card</span><select data-design-card aria-label="Card size">${Object.entries(INVITE_MEDIA).map(([k, m]) => `<option value="${k}">${esc(cardLabel(m))}</option>`).join('')}</select></label>
+      ${card ? `<span class="tb-group tb-sides" role="group" aria-label="Side of the card">${[['front', 'Front'], ['back', 'Back'], ['inside', 'Inside']].map(([k, l]) => `<button type="button" class="tb tb-side" data-side="${k}" aria-pressed="${k === 'front'}" title="${l} of the card" ${k === 'inside' ? 'hidden' : ''}>${l}</button>`).join('')}</span>` : ''}
+      ${email ? '' : `<label class="tb-swatch"><span class="tb-label">Card</span><select data-design-card aria-label="Card size">${Object.entries(media).map(([k, m]) => `<option value="${k}">${esc(cardLabel(m))}</option>`).join('')}</select></label>
       <span class="tb-group">${[['portrait', 'Portrait'], ['landscape', 'Landscape']].map(([k, l]) => `<button type="button" class="tb tb-orient" data-orient="${k}" aria-pressed="false" title="${l}">${ORIENT_ICON(k)}</button>`).join('')}</span>`}
       ${colorInput('background', d.background, 'Background', 'Background color')}
       <label class="tb-swatch"><span class="tb-label">Border</span><select data-design="border" aria-label="Border">${BORDERS.map((x) => `<option value="${x.key}" ${x.key === d.border ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
@@ -2578,7 +2712,7 @@ function designModal(start = null, { fromEdit = false } = {}) {
   });
   if (fromEdit) modal.querySelector('form').dataset.back = 'occasion';
   try { document.execCommand('styleWithCSS', false, true); } catch { /* older browsers */ }
-  wireDesign(email ? 'rows' : 'free', html);
+  wireDesign(email ? 'rows' : 'free', html, card ? { back: start ? start.back ?? '' : o.design?.back ?? '', inside: start ? start.inside ?? '' : o.design?.inside ?? '' } : null);
 }
 const ORIENT_ICON = (k) => (k === 'portrait'
   ? '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="4" y="1.75" width="8" height="12.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>'
@@ -2587,10 +2721,11 @@ const ORIENT_ICON = (k) => (k === 'portrait'
 const cardLabel = (m) => {
   const size = /(\d[^\s(]*\s×\s\d[^\s,)]*\sin)/.exec(m.name)?.[1] ?? m.name;
   const avery = /Avery \d+/.exec(m.name)?.[0];
-  return avery ? `${size} (${avery})` : size;
+  return avery ? `${size} (${avery})` : m.folded ? `${size} folded` : size;
 };
 
-function wireDesign(mode, html) {
+// cardSides: a printed card's back and inside (HTML), or null for invitations and emails.
+function wireDesign(mode, html, cardSides = null) {
   const form = modal.querySelector('form');
   const canvas = modal.querySelector('[data-design-canvas]');
   const root = modal.querySelector('[data-design-root]');
@@ -2608,12 +2743,18 @@ function wireDesign(mode, html) {
   const colorInput = (name, value, label, title, extra = '') => `<span class="tb-swatch" ${extra}><span class="tb-label">${label}</span><button type="button" class="tb-color" data-color-for="${name}" title="${title}" aria-label="${title}" aria-haspopup="dialog" style="background:${esc(value)}"></button><input type="color" name="${name}" value="${esc(value)}" data-design="${name}" class="native-color" tabindex="-1" aria-hidden="true"></span>`;
   const run = async (fn) => { try { return await fn(); } catch (e) { modalError(e.message); return undefined; } };
   let record = () => {}; let recordSoon = () => {};
+  // Printed cards: each side is laid out in turn on the one card on screen.
+  let sides = cardSides ? { front: html, back: cardSides.back, inside: cardSides.inside } : null;
+  let curSide = 'front';
+  let syncing = false; // turning the other sides along with this one: one step for undo
   const ctx = {
     bar: ctxbar, canvas, colorInput, esc, toHex: toHexColor, run,
-    changed: (soon) => (soon ? recordSoon() : record()),
+    changed: (soon) => (syncing ? null : soon ? recordSoon() : record()),
     lineHtml, lineInfo, lineOptions: LINE_OPTIONS, pickPicture, uploadFile: uploadPictureFile,
     lineColor: () => (borderByKey(borderSel.value).css ? borderColor.value : canvas.dataset.color),
-    cards: INVITE_MEDIA,
+    cards: cardSides ? CARD_MEDIA : INVITE_MEDIA,
+    side: () => curSide,
+    templateSide: (id, side, orient) => { const t = cardTemplateById(id); return t ? cardSideLayout(t, side, orient) : null; },
   };
   const ed = mode === 'rows' ? createRowsEditor(root, ctx) : createFreeEditor(root, ctx);
   designer = ed;
@@ -2646,11 +2787,62 @@ function wireDesign(mode, html) {
     cardSel.value = c.size;
     modal.querySelectorAll('[data-orient]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.orient === c.orient)));
   };
-  cardSel?.addEventListener('change', () => { ed.setCard(cardSel.value, ed.card().orient); syncCard(); });
+  const hasParts = (h) => /data-item=/.test(h ?? '');
+  const blankSide = () => { const c = ed.card(); return freeHtml({ size: c.size, orient: c.orient, shape: c.shape, items: [] }); };
+  const allSides = () => (sides ? { ...sides, [curSide]: ed.html() } : null);
+  // Loads a side, turned to the card as it is now.
+  const loadSide = (k, c) => {
+    curSide = k;
+    ed.load(hasParts(sides[k]) || k === 'front' ? sides[k] : blankSide());
+    const n = ed.card();
+    if (n.size !== c.size || n.orient !== c.orient) ed.setCard(c.size, c.orient);
+  };
+  const syncSides = () => {
+    modal.querySelectorAll('[data-side]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.side === curSide));
+      if (b.dataset.side === 'inside') b.hidden = !CARD_MEDIA[ed.card().size]?.folded;
+    });
+  };
+  const showSide = (k) => {
+    if (!sides || k === curSide) return;
+    ed.select(null);
+    const c = ed.card();
+    sides[curSide] = ed.html();
+    syncing = true;
+    loadSide(k, c);
+    syncing = false;
+    syncSides();
+  };
+  // A new card size or shape: every side of a printed card takes it.
+  const changeCard = (size, orient) => {
+    syncing = true;
+    ed.setCard(size, orient);
+    if (sides) {
+      const c = ed.card();
+      const here = curSide;
+      sides[here] = ed.html();
+      for (const k of ['front', 'back', 'inside']) {
+        if (k === here || !hasParts(sides[k])) continue;
+        loadSide(k, c);
+        sides[k] = ed.html();
+      }
+      curSide = here;
+      ed.load(sides[here]);
+      if (curSide === 'inside' && !CARD_MEDIA[c.size]?.folded) loadSide('front', c);
+    }
+    syncing = false;
+    syncCard();
+    syncSides();
+    record();
+  };
+  cardSel?.addEventListener('change', () => changeCard(cardSel.value, ed.card().orient));
   bar.addEventListener('click', (e) => {
     const or = e.target.closest('[data-orient]');
-    if (or && mode === 'free') { ed.setCard(ed.card().size, or.dataset.orient); syncCard(); }
+    if (or && mode === 'free') changeCard(ed.card().size, or.dataset.orient);
+    const side = e.target.closest('[data-side]');
+    if (side) showSide(side.dataset.side);
   });
+  if (sides) form.cardSides = allSides;
 
   // ---- text: selection and formatting ----
   const liveRange = () => Boolean(designRange && root.contains(designRange.startContainer) && ed.textHost(designRange.startContainer));
@@ -2685,8 +2877,11 @@ function wireDesign(mode, html) {
   };
 
   // ---- undo / redo: the whole design (parts, text, font, colors, card) ----
-  const snap = () => ({ html: ed.html(), font: canvas.dataset.font, color: canvas.dataset.color, background: bgInput.value, border: borderSel.value, borderColor: borderColor.value });
-  const same = (a, b) => ['html', 'font', 'color', 'background', 'border', 'borderColor'].every((k) => a[k] === b[k]);
+  const snap = () => {
+    const all = allSides();
+    return { html: all ? all.front : ed.html(), back: all?.back ?? '', inside: all?.inside ?? '', font: canvas.dataset.font, color: canvas.dataset.color, background: bgInput.value, border: borderSel.value, borderColor: borderColor.value };
+  };
+  const same = (a, b) => ['html', 'back', 'inside', 'font', 'color', 'background', 'border', 'borderColor'].every((k) => a[k] === b[k]);
   let history = [];
   let at = 0;
   let pending = null;
@@ -2704,7 +2899,11 @@ function wireDesign(mode, html) {
   const setFont = (key) => { canvas.dataset.font = key; canvas.style.fontFamily = fontByKey(key).stack; fontSel.value = key; };
   const setColor = (c) => { canvas.dataset.color = c; canvas.style.color = c; colorIn.value = c; textSwatch.style.background = c; };
   const apply = (s) => {
-    ed.load(s.html);
+    if (sides) {
+      sides = { front: s.html, back: s.back, inside: s.inside };
+      ed.load(hasParts(sides[curSide]) || curSide === 'front' ? sides[curSide] : blankSide());
+      syncSides();
+    } else ed.load(s.html);
     setFont(s.font); setColor(s.color);
     bgInput.value = s.background; canvas.style.background = s.background;
     borderSel.value = s.border; borderColor.value = s.borderColor; applyBorder();
@@ -2968,8 +3167,14 @@ function wireDesign(mode, html) {
       : '<span class="muted">No households yet</span>';
     pane.querySelector('[data-preview-step="-1"]').disabled = previewAt <= 0;
     pane.querySelector('[data-preview-step="1"]').disabled = previewAt >= list.length - 1;
-    const page = `<div class="preview-page${mode === 'free' ? ' free' : ''}"${mode === 'free' ? ` style="width:${canvas.style.width}"` : ''}>${renderDesign(design, fieldValues({ occasion: o, greeting, fromName: fromName() }))}</div>`;
-    pane.querySelector('[data-preview-body]').innerHTML = page;
+    const values = fieldValues({ occasion: o, greeting, fromName: fromName() });
+    const page = (h, label = '') => `${label ? `<div class="preview-side small muted">${label}</div>` : ''}<div class="preview-page${mode === 'free' ? ' free' : ''}"${mode === 'free' ? ` style="width:${canvas.style.width}"` : ''}>${renderDesign({ ...design, html: h }, values)}</div>`;
+    if (sides) {
+      // A printed card: each side that has something on it (the inside only on folded cards).
+      const all = allSides();
+      const shown = [['front', 'Front'], ['back', 'Back'], ['inside', 'Inside']].filter(([k]) => k === 'front' || (hasParts(all[k]) && (k !== 'inside' || CARD_MEDIA[ed.card().size]?.folded)));
+      pane.querySelector('[data-preview-body]').innerHTML = shown.map(([k, l]) => page(all[k], shown.length > 1 ? l : '')).join('');
+    } else pane.querySelector('[data-preview-body]').innerHTML = page(design.html);
   };
   previewBtn.addEventListener('click', () => {
     const on = pane.hidden;
@@ -2989,6 +3194,7 @@ function wireDesign(mode, html) {
   const begin = async () => {
     await ed.load(html);
     syncCard();
+    if (sides) syncSides();
     history = [snap()];
     at = 0;
     syncHistory();
@@ -3010,9 +3216,11 @@ async function saveDesign(form) {
   const name = form.elements.designName.value.trim();
   if (!name) { form.elements.designName.focus(); return modalError('Give the design a name'); }
   if (!designer) return undefined;
+  const cs = form.cardSides?.(); // a printed card: all its sides
   const body = {
     name,
-    html: designer.html(),
+    html: cs ? cs.front : designer.html(),
+    ...(cs ? { back: /data-item=/.test(cs.back ?? '') ? cs.back : '', inside: /data-item=/.test(cs.inside ?? '') ? cs.inside : '' } : {}),
     background: form.querySelector('[name=background]').value,
     color: form.querySelector('[data-design-canvas]').dataset.color,
     font: form.querySelector('[data-design-canvas]').dataset.font,
@@ -4088,8 +4296,10 @@ document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.matches?.('[data-who]')) syncSendRows();
   if (t.matches?.('[data-tpl-theme]')) showTemplateTheme(t.value);
-  if (t.matches?.('[data-occ-kind]') && t.form?.querySelector('[data-custom-grid]')) {
+  if (t.matches?.('[data-occ-kind]') && t.form?.querySelector('[data-tpl-picker]')) {
     delete t.form.dataset.template;
+    const o = t.form.dataset.form === 'occasion-edit' ? state.occ?.occasion ?? {} : {};
+    t.form.querySelector('[data-tpl-picker]').innerHTML = templatePicker({ ...o, kind: t.value, name: t.form.elements.namedItem('name').value });
     markCurrent(t.form, t.form.dataset.form === 'occasion-edit' ? currentKey(state.occ?.occasion) : '');
     fillCustomGrid(t.form);
   }
@@ -4128,7 +4338,7 @@ document.addEventListener('change', (e) => {
   }
   if (k === 'csv-file' && t.files?.[0]) readImportFile(t.files[0]).catch((err) => modalError(err.message));
   if (t.dataset?.map !== undefined) updateImportSummary();
-  if (t.form?.dataset.form === 'print' && ['what', 'media', 'withBack', 'withReturn', 'retOnly'].includes(t.name)) syncPrintForm({ whatChanged: t.name === 'what' });
+  if (t.form?.dataset.form === 'print' && ['what', 'media', 'withBack', 'withReturn', 'retOnly', 'cardBack'].includes(t.name)) syncPrintForm({ whatChanged: t.name === 'what' });
   if (t.form?.dataset.form === 'print' && t.name === 'retTheme') showLabelTheme(t.form, t.value);
 });
 

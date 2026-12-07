@@ -57,7 +57,7 @@ export const fontByKey = (key) => FONTS.find((f) => f.key === key) ?? FONTS[0];
 
 /** The Google Fonts stylesheet for the web fonts a design uses (its base font and any in the text), or ''. */
 export function fontLink(design = {}) {
-  const html = String(design.html ?? '');
+  const html = [design.html, design.back, design.inside].map((h) => String(h ?? '')).join('');
   const family = (f) => f.stack.split(',')[0].replace(/['"]/g, '').trim();
   const used = FONTS.filter((f) => f.web && (f.key === design.font || html.includes(family(f))));
   return used.length ? `https://fonts.googleapis.com/css2?${used.map((f) => `family=${f.web}`).join('&')}&display=swap` : '';
