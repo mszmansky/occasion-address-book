@@ -125,6 +125,47 @@ const MSG = {
   'Thank You': 'Thank you so much for your kindness. It meant the world to us.',
   'New Year': 'Here’s to a happy, healthy new year full of new memories. Thank you for being part of ours.',
 };
+// Each template's own words for the back and inside (Happy Hanukkah and He Is Risen have theirs above).
+const MESSAGES = {
+  'xmas-classic': 'Wishing you a season filled with love, laughter and joy, and a very Merry Christmas.',
+  'xmas-bright': 'May your days be merry and bright, and your home full of love this Christmas.',
+  'xmas-joy': 'Sending you all the joy of the season, today and all through the coming year.',
+  'xmas-five': 'From our home to yours, wishing you a wonderful Christmas surrounded by the ones you love.',
+  'xmas-jolly': 'Have a holly jolly Christmas, full of good cheer, cookies and plenty of fun!',
+  'xmas-ours': 'Our family wishes your family a Christmas full of warmth, love and treasured moments together.',
+  'xmas-tidings': 'Glad tidings and warm wishes to you and yours this Christmas and in the year ahead.',
+  'xmas-trio': 'Thinking of you this Christmas and wishing you peace, happiness and a wonderful new year.',
+  'hol-happy': 'Wishing you peace, love and happiness this holiday season and all through the new year.',
+  'hol-greetings': 'Warmest greetings of the season and best wishes for a happy, healthy new year.',
+  'hol-peace': 'May peace fill your heart, love fill your home and joy fill your holidays.',
+  'hol-warm': 'Sending warm wishes for a cozy holiday season and a bright new year ahead.',
+  'hol-snow': 'Wishing you snowy days, cozy nights and a holiday season filled with good cheer.',
+  'hol-cheer': 'Here\u2019s to good friends, good food and lots of holiday cheer. Happy holidays!',
+  'hol-winter': 'May your winter be filled with warmth, wonder and time with the ones you love.',
+  'rel-adore': 'May the wonder of the Christ child fill your heart with joy this Christmas and always.',
+  'rel-joy': 'May the joy of our Savior\u2019s birth be with you this Christmas and throughout the new year.',
+  'rel-peace': 'Wishing you the peace and hope of Christmas, and God\u2019s blessings in the year to come.',
+  'rel-blessed': 'May the peace and blessings of this holy season fill your heart and home.',
+  'rel-rejoice': 'Rejoice! A Savior is born. Wishing you a joyful and blessed Christmas.',
+  'rel-silent': 'May the quiet peace of that holy night be with you and your family this Christmas.',
+  'rel-glory': 'Celebrating the gift of Christ\u2019s birth and wishing you a Christmas full of His love.',
+  'ty-thanks': 'Thank you so much for your kindness. It meant the world to us.',
+  'ty-gratitude': 'We are so grateful for your thoughtfulness and generosity. Thank you from the bottom of our hearts.',
+  'ty-bunch': 'Thanks a bunch for thinking of us! You truly made our day.',
+  'ty-much': 'Words can\u2019t say how much we appreciate you. Thank you so very much.',
+  'ty-grateful': 'We\u2019re lucky to have you in our lives. Thank you for everything you do.',
+  'ty-many': 'Many thanks for your kind gift and warm wishes. We appreciate you more than you know.',
+  'ty-hearts': 'Your kindness touched our hearts. Thank you for being so wonderful!',
+  'ty-everything': 'For your help, your support and your friendship, thank you for everything.',
+  'ny-happy': 'Here\u2019s to a happy, healthy new year full of new memories. Thank you for being part of ours.',
+  'ny-cheers': 'Cheers to new adventures, good health and much happiness in the year ahead!',
+  'ny-hello': 'Out with the old, in with the new! Wishing you a fresh start and a wonderful year.',
+  'ny-memories': 'Thank you for the memories of this past year. We can\u2019t wait to make more with you.',
+  'ny-best': 'Best wishes for a new year filled with health, happiness and many blessings.',
+  'ny-toast': 'Raising a glass to you and yours. May the new year bring you joy and prosperity.',
+  'ny-sparkle': 'May your new year sparkle with love, laughter and wonderful surprises.',
+  'ny-ring': 'Ring in the new year with hope and happiness! Wishing you all the best.',
+};
 const WHITE = { border: '5px solid #ffffff' };
 const ROUND = { radius: '10px' };
 
@@ -241,7 +282,7 @@ const artItem = (src, [x, y, w]) => ({ type: 'image', x, y, w, html: `<img src="
  */
 export function cardSideItems(t, side, orient, { art = '', year = cardYear(t) } = {}) {
   const o = orient === 'landscape' ? 'landscape' : 'portrait';
-  const message = t.message ?? MSG[t.theme];
+  const message = t.message ?? MESSAGES[t.id.replace(/^pc-/, '')] ?? MSG[t.theme];
   if (side === 'inside') {
     const [x, y, w] = INSIDE[o];
     return [{ type: 'text', x, y, w, html: lines(o, [['Dear {{greeting}},', 14], [message, 14, { gap: 1 }], ['With love,', 14, { gap: 1.2 }], ['{{from}}', 18, { font: t.titleFont, color: t.accent, gap: 0.2 }]]) }];

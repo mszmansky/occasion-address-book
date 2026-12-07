@@ -61,6 +61,9 @@ test('photo card templates: every side of each, both ways round, survives saving
     }
     assert.match(cardArtSvg(t, 2), /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 \d+ \d+"/, t.id);
   }
+  // Every template has its own words on the back.
+  const backWords = CARD_TEMPLATES.map((t) => /font-style:italic">([^<]*)/.exec(cardSideHtml(t, 'back', {}))[1]);
+  assert.equal(new Set(backWords).size, CARD_TEMPLATES.length);
   assert.equal(cardYear({ theme: 'New Year' }, new Date('2026-12-07T12:00:00')), 2027);
   assert.equal(cardYear({ theme: 'Christmas' }, new Date('2026-12-07T12:00:00')), 2026);
   assert.ok(CARD_MEDIA.folded.folded);
