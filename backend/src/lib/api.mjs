@@ -232,7 +232,7 @@ function parseProfile(b, current) {
   return {
     firstName: b.firstName === undefined ? current.firstName : str(b.firstName, 'First name', { max: 60 }) ?? '',
     lastName: b.lastName === undefined ? current.lastName : str(b.lastName, 'Last name', { max: 60 }) ?? '',
-    emailFromName: b.emailFromName === undefined ? current.emailFromName : str(b.emailFromName, 'Emails come from', { max: 80 }) ?? '',
+    emailFromName: b.emailFromName === undefined ? current.emailFromName : str(b.emailFromName, 'Name on cards and emails', { max: 80 }) ?? '',
     returnName: b.returnName === undefined ? current.returnName : str(b.returnName, 'Return address name', { max: 120 }),
     returnAddress: b.returnAddress === undefined ? current.returnAddress : parseAddress(b.returnAddress, 'Return address'),
     print: {
