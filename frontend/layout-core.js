@@ -122,8 +122,14 @@ export function photoHtml({ src = '', px = 50, py = 50, zoom = 1, radius = '', b
 export function photoImgHtml(src, { px = 50, py = 50, zoom = 1 } = {}) {
   return `<img src="${esc(src)}" alt="" style="${photoImgStyle({ px, py, zoom })}">`;
 }
-/** The style that places a photo in its spot (see photoHtml). */
+/**
+ * The style that places a photo in its spot (see photoHtml). Zooming makes the picture's box bigger
+ * than the spot, kept so the chosen point stays put; no transforms, which some browsers (Safari)
+ * then fail to clip when the page scrolls.
+ */
 export function photoImgStyle({ px = 50, py = 50, zoom = 1 } = {}) {
-  const at = `${num(Math.max(0, Math.min(100, px)))}% ${num(Math.max(0, Math.min(100, py)))}%`;
-  return `position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:${at};transform:scale(${num(Math.max(1, Math.min(4, zoom)), 3)});transform-origin:${at}`;
+  const x = Math.max(0, Math.min(100, px));
+  const y = Math.max(0, Math.min(100, py));
+  const z = Math.max(1, Math.min(4, Number(zoom) || 1));
+  return `position:absolute;left:${num((x * (1 - z)))}%;top:${num((y * (1 - z)))}%;width:${num(z * 100)}%;height:${num(z * 100)}%;max-width:none;object-fit:cover;object-position:${num(x)}% ${num(y)}%`;
 }

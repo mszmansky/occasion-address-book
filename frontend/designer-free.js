@@ -174,7 +174,8 @@ export function createFreeEditor(root, ctx) {
     const img = photoImg(el);
     if (!img) return null;
     const [px, py] = (img.style.objectPosition || '50% 50%').split(' ').map((v) => parseFloat(v));
-    const zoom = parseFloat(/scale\(([\d.]+)\)/.exec(img.style.transform)?.[1] ?? '1') || 1;
+    // Zoom: the picture's width (older designs zoomed with a transform).
+    const zoom = parseFloat(/scale\(([\d.]+)\)/.exec(img.style.transform)?.[1] ?? '') || (parseFloat(img.style.width) || 100) / 100;
     return { px: Number.isFinite(px) ? px : 50, py: Number.isFinite(py) ? py : 50, zoom };
   }
   function placePhoto(el, view) {
@@ -209,6 +210,7 @@ export function createFreeEditor(root, ctx) {
         const type = ['text', 'image', 'line', 'photo'].includes(n.dataset.item) ? n.dataset.item : 'text';
         const el = itemEl({ type, x: parseFloat(n.style.left) || 0, y: parseFloat(n.style.top) || 0, w: parseFloat(n.style.width) || 50, h: parseFloat(n.style.height) || 30, html: n.innerHTML });
         if (type === 'text') unwrapBox(el);
+        if (type === 'photo' && photoImg(el)?.style.transform) placePhoto(el, photoView(el)); // the older zoom, redone
         root.append(el);
       }
       return null;
