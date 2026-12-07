@@ -20,7 +20,7 @@ import { isFreeDesign } from './design-core.js';
 const NAMES = { text: 'Text', image: 'Picture', line: 'Line', photo: 'Photo' };
 const SNAP = 1.2; // percent of the card
 const BOX_BORDERS = [['', 'No border'], ['1px solid', 'Thin line'], ['3px solid', 'Thick line'], ['2px dashed', 'Dashed'], ['3px dotted', 'Dotted'], ['4px double', 'Double line'], ['rounded', 'Rounded']];
-const PHOTO_SHAPES = [['', 'Square corners'], ['10px', 'Rounded corners'], ['50%', 'Circle or oval']];
+const PHOTO_SHAPES = [['', 'Square corners'], ['10px', 'Rounded corners'], ['50%', 'Circle or oval'], ['999px 999px 0px 0px', 'Arch']];
 const IMG_BORDERS = [['', 'No border'], ['1px solid', 'Thin line'], ['4px solid', 'Thick line'], ['5px double', 'Double line'], ['2px dashed', 'Dashed'], ['3px dotted', 'Dotted'], ['rounded', 'Rounded corners']];
 // Sizes earlier designs used, as the browser draws them, for turning them into card-relative sizes.
 const KEYWORD_PX = { 'xx-small': 9, 'x-small': 10, small: 13, medium: 16, large: 18, 'x-large': 24, 'xx-large': 32, 'xxx-large': 48 };

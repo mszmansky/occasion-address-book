@@ -9,7 +9,7 @@ import { artSvg as inviteArtSvg, artSize as inviteArtSize } from './invite-templ
 import { fontByKey } from './design-core.js';
 import { freeHtml, photoHtml, ptToCqw, cardShape } from './layout-core.js';
 
-export const CARD_THEMES = ['Christmas', 'Holidays', 'Religious', 'Thank You', 'New Year'];
+export const CARD_THEMES = ['Christmas', 'Holidays', 'Religious', 'General Thank You', 'Memorial Thank You', 'Wedding Thank You', 'New Year'];
 
 // What printed cards print on (inches). Folded: a Letter sheet folded in half, each half a 5½ × 8½ card.
 export const CARD_MEDIA = {
@@ -38,7 +38,28 @@ const flake = (color) => () => `<g transform="translate(50 50) scale(.95)" fill=
 const heart = (x, y, s, c) => `<path d="M${x} ${y + 9 * s}C${x - 14 * s} ${y}${' '}${x - 12 * s} ${y - 10 * s} ${x} ${y - 4 * s}C${x + 12 * s} ${y - 10 * s} ${x + 14 * s} ${y} ${x} ${y + 9 * s}Z" fill="${c}"/>`;
 const heartTrio = () => `${heart(50, 42, 2.6, '#e11d48')}${heart(24, 66, 1.2, '#fb7185')}${heart(78, 70, 1.4, '#f43f5e')}`;
 
+// Wedding and memorial: rings, a eucalyptus sprig and a laurel wreath.
+const rings = () => `<g fill="none" stroke="#c9a227" stroke-width="4.5"><circle cx="40" cy="44" r="21"/><circle cx="62" cy="44" r="21"/></g>
+  <path d="M34 19l6-7 6 7-6 5z" fill="#e8e2d0" stroke="#c9a227" stroke-width="1.6" stroke-linejoin="round"/>
+  <g fill="#c9a227"><circle cx="82" cy="14" r="1.6"/><circle cx="20" cy="66" r="1.3"/><path d="M86 30l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4z"/></g>`;
+const sprig = () => `<path d="M8 52Q50 40 92 14" fill="none" stroke="#6f8c6b" stroke-width="2" stroke-linecap="round"/>
+  ${[[18, 49, 6.5], [28, 46, 7], [38, 42, 7.5], [48, 37, 7.5], [58, 32, 7], [68, 26, 6.5], [78, 21, 6], [87, 16, 5]].map(([x, y, r], i) => `<circle cx="${x + (i % 2 ? 2 : -2)}" cy="${y + (i % 2 ? 7 : -7)}" r="${r}" fill="${i % 3 ? '#9fb59a' : '#7f9c7a'}" opacity=".9"/>`).join('')}`;
+const laurel = (c) => () => {
+  const side = (dir) => Array.from({ length: 9 }, (_, i) => {
+    const a = (Math.PI / 180) * (115 + i * 16);
+    const x = 50 + dir * Math.cos(a) * 34; const y = 52 - Math.sin(a) * 34;
+    const rot = dir * (90 - (115 + i * 16)) + (dir > 0 ? 0 : 180) + 35 * dir;
+    return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="3.2" ry="8" fill="${c}" transform="rotate(${rot.toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`;
+  }).join('');
+  return `<g opacity=".9">${side(1)}${side(-1)}</g><path d="M45 88q5-4 10 0" fill="none" stroke="${c}" stroke-width="2"/>`;
+};
+
 const CARD_ART = {
+  rings: { draw: rings, box: [100, 72] },
+  sprig: { draw: sprig, box: [100, 64] },
+  laurel: { draw: laurel('#b08d57') },
+  laurelSage: { draw: laurel('#7f9c7a') },
+  laurelLight: { draw: laurel('#cbd5e1') },
   bethlehem: { draw: bethlehem },
   cross: { draw: cross },
   olive: { draw: olive },
@@ -54,9 +75,10 @@ export function cardArtSvg(t, scale = 1) {
   if (!t?.art) return '';
   if (INVITE_ART.includes(t.art)) return inviteArtSvg({ art: t.art }, scale);
   const a = CARD_ART[t.art];
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${100 * scale}" height="${100 * scale}">${a.draw()}</svg>`;
+  const [w, h] = a.box ?? [100, 100];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w * scale}" height="${h * scale}">${a.draw()}</svg>`;
 }
-export const cardArtSize = (t) => (INVITE_ART.includes(t?.art) ? inviteArtSize({ art: t.art }) : [100, 100]);
+export const cardArtSize = (t) => (INVITE_ART.includes(t?.art) ? inviteArtSize({ art: t.art }) : CARD_ART[t?.art]?.box ?? [100, 100]);
 
 // ---------- layouts ----------
 // Where things go, as percentages of the card, for portrait (5 × 7) and landscape (7 × 5). photos:
@@ -91,6 +113,23 @@ const LAYOUTS = {
     portrait: { photos: [[5, 23, 90, 46], [5, 71, 44, 25], [51, 71, 44, 25]], words: [5, 3, 90] },
     landscape: { photos: [[4, 25, 46, 69], [52, 25, 44, 33.5], [52, 60.5, 44, 33.5]], words: [5, 3, 90], small: true },
   },
+  // One or two photos, for memorial and wedding cards. A photo's fifth value: its corners.
+  single: {
+    portrait: { photos: [[10, 7, 80, 57]], words: [8, 69, 84] },
+    landscape: { photos: [[5, 8, 52, 84]], words: [59, 30, 37] },
+  },
+  circle: {
+    portrait: { photos: [[20, 8, 60, 42.86, '50%']], words: [8, 57, 84] },
+    landscape: { photos: [[6, 14, 51.43, 72, '50%']], words: [60, 28, 36] },
+  },
+  arch: {
+    portrait: { photos: [[17, 6, 66, 58, '999px 999px 0px 0px']], words: [8, 68, 84] },
+    landscape: { photos: [[8, 8, 38, 84, '999px 999px 0px 0px']], words: [50, 28, 44] },
+  },
+  pair: {
+    portrait: { photos: [[8, 9, 41, 44], [51, 9, 41, 44]], words: [8, 59, 84] },
+    landscape: { photos: [[5, 8, 44, 62], [51, 8, 44, 62]], words: [5, 73, 90] },
+  },
   trio: {
     portrait: { photos: [[8, 4, 84, 23.5], [8, 29.5, 84, 23.5], [8, 55, 84, 23.5]], words: [5, 81, 90], tight: true },
     landscape: { photos: [[4, 25, 29.33, 69], [35.33, 25, 29.33, 69], [66.67, 25, 29.33, 69]], words: [5, 3, 90], small: true },
@@ -99,6 +138,18 @@ const LAYOUTS = {
 const BACK = {
   portrait: { art: [41, 5, 18], words: [10, 20, 80], photos: [[8, 36, 41, 34], [51, 36, 41, 34]], names: [10, 75, 80] },
   landscape: { art: [45, 4, 10], words: [12, 19, 76], photos: [[5, 35, 43, 44], [52, 35, 43, 44]], names: [10, 83, 80] },
+};
+// Backs with one photo, or none (just the words), by how many photos a template's back has.
+const BACKS = {
+  1: {
+    portrait: { art: [42, 4, 16], words: [10, 17, 80], photos: [[22, 36, 56, 37]], names: [10, 77, 80] },
+    landscape: { art: [46, 3, 8], words: [12, 15, 76], photos: [[30, 36, 40, 45]], names: [10, 85, 80] },
+  },
+  0: {
+    portrait: { art: [40, 16, 20], words: [12, 36, 76], photos: [], names: [10, 56, 80] },
+    landscape: { art: [44, 10, 12], words: [15, 38, 70], photos: [], names: [10, 64, 80] },
+  },
+  2: BACK,
 };
 const INSIDE = { portrait: [10, 28, 80], landscape: [12, 22, 76] };
 
@@ -122,7 +173,9 @@ const MSG = {
   Christmas: 'Wishing you a season filled with love, laughter and joy, and a very Merry Christmas.',
   Holidays: 'Wishing you peace, love and happiness this holiday season and all through the new year.',
   Religious: 'May the peace and blessings of this holy season fill your heart and home.',
-  'Thank You': 'Thank you so much for your kindness. It meant the world to us.',
+  'General Thank You': 'Thank you so much for your kindness. It meant the world to us.',
+  'Memorial Thank You': 'Thank you for being with us to remember and celebrate a life so dearly loved.',
+  'Wedding Thank You': 'Thank you for celebrating our wedding with us and for your generous gift.',
   'New Year': 'Here’s to a happy, healthy new year full of new memories. Thank you for being part of ours.',
 };
 // Each template's own words for the back and inside (Happy Hanukkah and He Is Risen have theirs above).
@@ -157,6 +210,22 @@ const MESSAGES = {
   'ty-many': 'Many thanks for your kind gift and warm wishes. We appreciate you more than you know.',
   'ty-hearts': 'Your kindness touched our hearts. Thank you for being so wonderful!',
   'ty-everything': 'For your help, your support and your friendship, thank you for everything.',
+  'mem-thanks': 'Thank you for being with us as we said goodbye. Your presence and kind words meant more than we can say.',
+  'mem-memory': 'Your kindness and sympathy during this difficult time brought us comfort. Thank you for remembering with us.',
+  'mem-hearts': 'Thank you for joining us to honor and celebrate a life that will forever be in our hearts.',
+  'mem-kindness': 'Thank you for the flowers, the cards, the meals and the hugs. Your kindness carried us through.',
+  'mem-celebrate': 'Thank you for celebrating a life well lived with us. Your stories and memories are treasures we will keep.',
+  'mem-grateful': 'We are deeply grateful for your thoughtfulness and support, and for being there when we needed you most.',
+  'mem-light': 'Thank you for helping us remember with love. Your being there was a comfort we will always remember.',
+  'mem-appreciation': 'With sincere appreciation for your prayers, your sympathy and your presence at the service.',
+  'wed-thanks': 'Thank you for sharing our wedding day with us. Your love, support and generous gift mean the world to us.',
+  'wed-love': 'Having you there made our day complete. With love and gratitude for your thoughtful gift.',
+  'wed-mr-mrs': 'As we begin our life together as husband and wife, thank you for being part of our celebration.',
+  'wed-sage': 'Thank you for celebrating with us and for your wonderful gift. We will think of you every time we use it.',
+  'wed-navy': 'Thank you for the laughter, the dancing and the love you brought to our wedding day.',
+  'wed-grateful': 'We are so grateful for your love and support, on our wedding day and always. Thank you.',
+  'wed-champagne': 'Cheers to you! Thank you for raising a glass with us and for your generous gift.',
+  'wed-black-tie': 'Thank you for being with us on the happiest day of our lives, and for your kind and generous gift.',
   'ny-happy': 'Here\u2019s to a happy, healthy new year full of new memories. Thank you for being part of ours.',
   'ny-cheers': 'Cheers to new adventures, good health and much happiness in the year ahead!',
   'ny-hello': 'Out with the old, in with the new! Wishing you a fresh start and a wonderful year.',
@@ -167,6 +236,9 @@ const MESSAGES = {
   'ny-ring': 'Ring in the new year with hope and happiness! Wishing you all the best.',
 };
 const WHITE = { border: '5px solid #ffffff' };
+// Memorial and wedding cards: no year, their own sign-off inside, and fewer photos on the back.
+const MEMORIAL = { noYear: true, closing: 'With heartfelt thanks,', backPhotos: 0 };
+const WEDDING = { noYear: true, closing: 'With love,', backPhotos: 1 };
 const ROUND = { radius: '10px' };
 
 export const CARD_TEMPLATES = [
@@ -221,23 +293,57 @@ export const CARD_TEMPLATES = [
     { title: 'Silent Night, Holy Night', titleFont: 'great-vibes', titlePt: 30, accent: '#fcd34d', frame: { border: '3px solid #d4a017' }, art: 'bethlehem' }),
   T('rel-glory', 'Glory to God', 'Religious', 'trio', 'landscape', { font: 'cinzel', background: '#fffbeb', color: '#78350f', border: 'double', borderColor: '#b8860b' },
     { title: 'Glory to God in the Highest', titleFont: 'cinzel', titlePt: 18, accent: '#9a3412', frame: ROUND, art: 'bethlehem' }),
-  // Thank You
-  T('ty-thanks', 'Thank You', 'Thank You', 'hero3', 'landscape', { font: 'georgia', background: '#ffffff', color: '#1f2937', border: 'none', borderColor: '#1f2937' },
+  // General Thank You
+  T('ty-thanks', 'Thank You', 'General Thank You', 'hero3', 'landscape', { font: 'georgia', background: '#ffffff', color: '#1f2937', border: 'none', borderColor: '#1f2937' },
     { title: 'Thank You', titleFont: 'great-vibes', titlePt: 44, accent: '#be185d', frame: ROUND, art: 'hearts' }),
-  T('ty-gratitude', 'With Gratitude', 'Thank You', 'grid4', 'portrait', { font: 'playfair', background: '#f0fdf4', color: '#14532d', border: 'thin', borderColor: '#15803d' },
+  T('ty-gratitude', 'With Gratitude', 'General Thank You', 'grid4', 'portrait', { font: 'playfair', background: '#f0fdf4', color: '#14532d', border: 'thin', borderColor: '#15803d' },
     { title: 'With Gratitude', titleFont: 'playfair', titlePt: 30, accent: '#15803d', italic: true, frame: WHITE, art: 'olive' }),
-  T('ty-bunch', 'Thanks a Bunch', 'Thank You', 'strip', 'portrait', { font: 'trebuchet', background: '#fff7ed', color: '#7c2d12', border: 'none', borderColor: '#ea580c' },
+  T('ty-bunch', 'Thanks a Bunch', 'General Thank You', 'strip', 'portrait', { font: 'trebuchet', background: '#fff7ed', color: '#7c2d12', border: 'none', borderColor: '#ea580c' },
     { title: 'Thanks a Bunch!', titleFont: 'pacifico', titlePt: 30, accent: '#ea580c', frame: ROUND, art: 'blossoms' }),
-  T('ty-much', 'Thank You So Much', 'Thank You', 'overlay', 'portrait', { font: 'georgia', background: '#ffffff', color: '#1f2937', border: 'none', borderColor: '#1f2937' },
+  T('ty-much', 'Thank You So Much', 'General Thank You', 'overlay', 'portrait', { font: 'georgia', background: '#ffffff', color: '#1f2937', border: 'none', borderColor: '#1f2937' },
     { title: 'Thank You|So Much', titleFont: 'dancing', titlePt: 36, accent: '#1f2937', boxFill: '#ffffffe6', art: 'hearts' }),
-  T('ty-grateful', 'Grateful for You', 'Thank You', 'five', 'portrait', { font: 'georgia', background: '#fdf2f8', color: '#831843', border: 'none', borderColor: '#db2777' },
+  T('ty-grateful', 'Grateful for You', 'General Thank You', 'five', 'portrait', { font: 'georgia', background: '#fdf2f8', color: '#831843', border: 'none', borderColor: '#db2777' },
     { title: 'Grateful for You', titleFont: 'great-vibes', titlePt: 32, accent: '#be185d', frame: WHITE, art: 'hearts' }),
-  T('ty-many', 'Many Thanks', 'Thank You', 'duo', 'landscape', { font: 'cinzel', background: '#1f2937', color: '#f9fafb', border: 'none', borderColor: '#d4a017' },
+  T('ty-many', 'Many Thanks', 'General Thank You', 'duo', 'landscape', { font: 'cinzel', background: '#1f2937', color: '#f9fafb', border: 'none', borderColor: '#d4a017' },
     { title: 'Many Thanks', titleFont: 'cinzel', titlePt: 30, accent: '#fcd34d', spacing: 0.12, frame: WHITE, art: 'stars' }),
-  T('ty-hearts', 'Thank You!', 'Thank You', 'banner', 'portrait', { font: 'georgia', background: '#fff7f7', color: '#7f1d1d', border: 'none', borderColor: '#dc2626' },
+  T('ty-hearts', 'Thank You!', 'General Thank You', 'banner', 'portrait', { font: 'georgia', background: '#fff7f7', color: '#7f1d1d', border: 'none', borderColor: '#dc2626' },
     { title: 'Thank You!', titleFont: 'pacifico', titlePt: 34, accent: '#dc2626', frame: ROUND, art: 'hearts' }),
-  T('ty-everything', 'Thanks for Everything', 'Thank You', 'trio', 'landscape', { font: 'playfair', background: '#f0f9ff', color: '#0c4a6e', border: 'thin', borderColor: '#0369a1' },
+  T('ty-everything', 'Thanks for Everything', 'General Thank You', 'trio', 'landscape', { font: 'playfair', background: '#f0f9ff', color: '#0c4a6e', border: 'thin', borderColor: '#0369a1' },
     { title: 'Thanks for Everything', titleFont: 'dancing', titlePt: 32, accent: '#0369a1', frame: WHITE, art: 'blossoms' }),
+  // Memorial Thank You: one or two photos, quiet colors, no year.
+  T('mem-thanks', 'Heartfelt Thanks', 'Memorial Thank You', 'single', 'portrait', { font: 'georgia', background: '#faf7f2', color: '#44403c', border: 'none', borderColor: '#a8a29e' },
+    { title: 'With Heartfelt Thanks', titleFont: 'great-vibes', titlePt: 32, accent: '#57534e', frame: { border: '1px solid #d6d3d1' }, art: 'olive', ...MEMORIAL }),
+  T('mem-memory', 'In Loving Memory', 'Memorial Thank You', 'arch', 'portrait', { font: 'georgia', background: '#f1f5f9', color: '#334155', border: 'none', borderColor: '#94a3b8' },
+    { title: 'In Loving Memory', titleFont: 'cinzel', titlePt: 22, accent: '#334155', spacing: 0.08, art: 'laurelSage', frontArt: true, ...MEMORIAL }),
+  T('mem-hearts', 'Forever in Our Hearts', 'Memorial Thank You', 'circle', 'portrait', { font: 'georgia', background: '#faf5ff', color: '#4c1d95', border: 'none', borderColor: '#c4b5fd' },
+    { title: 'Forever in Our Hearts', titleFont: 'great-vibes', titlePt: 32, accent: '#6b21a8', frame: { border: '3px solid #ffffff' }, art: 'blossoms', ...MEMORIAL }),
+  T('mem-kindness', 'Thank You for Your Kindness', 'Memorial Thank You', 'pair', 'portrait', { font: 'playfair', background: '#f3f6f1', color: '#3f4d3a', border: 'thin', borderColor: '#7f9c7a' },
+    { title: 'Thank You|for Your Kindness', titleFont: 'playfair', titlePt: 22, accent: '#4d6b4f', italic: true, frame: ROUND, art: 'sprig', ...MEMORIAL, backPhotos: 1 }),
+  T('mem-celebrate', 'Celebrating a Life', 'Memorial Thank You', 'overlay', 'landscape', { font: 'georgia', background: '#ffffff', color: '#1f2937', border: 'none', borderColor: '#1f2937' },
+    { title: 'Celebrating a Life|Well Lived', titleFont: 'playfair', titlePt: 26, accent: '#374151', boxFill: '#ffffffe0', art: 'olive', ...MEMORIAL }),
+  T('mem-grateful', 'Gratefully', 'Memorial Thank You', 'single', 'landscape', { font: 'georgia', background: '#ffffff', color: '#57534e', border: 'thin', borderColor: '#a8a29e' },
+    { title: 'Gratefully', titleFont: 'great-vibes', titlePt: 44, accent: '#78716c', frame: { border: '1px solid #d6d3d1' }, art: 'laurel', frontArt: true, ...MEMORIAL }),
+  T('mem-light', 'Remembered with Love', 'Memorial Thank You', 'circle', 'landscape', { font: 'georgia', background: '#1e293b', color: '#e2e8f0', border: 'none', borderColor: '#cbd5e1' },
+    { title: 'Remembered|with Love', titleFont: 'great-vibes', titlePt: 36, accent: '#f1f5f9', frame: { border: '3px solid #cbd5e1' }, art: 'laurelLight', frontArt: true, ...MEMORIAL }),
+  T('mem-appreciation', 'Sincere Appreciation', 'Memorial Thank You', 'arch', 'landscape', { font: 'georgia', background: '#fdfbf7', color: '#57381c', border: 'double', borderColor: '#b08d57' },
+    { title: 'With Sincere|Appreciation', titleFont: 'playfair', titlePt: 24, accent: '#7c4a1e', italic: true, art: 'cross', frontArt: true, ...MEMORIAL }),
+  // Wedding Thank You: elegant type, gold and soft colors, drawn rings, sprigs and laurels.
+  T('wed-thanks', 'Golden Thank You', 'Wedding Thank You', 'arch', 'portrait', { font: 'playfair', background: '#fffdf8', color: '#5b4a33', border: 'none', borderColor: '#b08d57' },
+    { title: 'Thank You', titleFont: 'great-vibes', titlePt: 46, accent: '#b08d57', art: 'rings', frontArt: true, ...WEDDING }),
+  T('wed-love', 'With Love & Gratitude', 'Wedding Thank You', 'single', 'landscape', { font: 'playfair', background: '#fdf2f4', color: '#6b2140', border: 'none', borderColor: '#d6a2b4' },
+    { title: 'With Love|& Gratitude', titleFont: 'playfair', titlePt: 26, accent: '#9d174d', italic: true, frame: { border: '6px solid #ffffff' }, art: 'sprig', frontArt: true, ...WEDDING }),
+  T('wed-mr-mrs', 'Mr. & Mrs.', 'Wedding Thank You', 'circle', 'portrait', { font: 'cinzel', background: '#ffffff', color: '#57472a', border: 'double', borderColor: '#b08d57' },
+    { title: 'Mr. & Mrs.', titleFont: 'cinzel', titlePt: 30, accent: '#a16207', spacing: 0.15, frame: { border: '2px solid #b08d57' }, art: 'laurel', frontArt: true, ...WEDDING }),
+  T('wed-sage', 'Sage & Eucalyptus', 'Wedding Thank You', 'pair', 'landscape', { font: 'playfair', background: '#f3f6f1', color: '#3f4d3a', border: 'none', borderColor: '#7f9c7a' },
+    { title: 'Thank You', titleFont: 'great-vibes', titlePt: 40, accent: '#4d6b4f', frame: ROUND, art: 'sprig', ...WEDDING }),
+  T('wed-navy', 'Navy & Gold', 'Wedding Thank You', 'overlay', 'portrait', { font: 'cinzel', background: '#0f1b3d', color: '#f8f1e2', border: 'none', borderColor: '#d4af37' },
+    { title: 'Thank You', titleFont: 'cinzel', titlePt: 30, accent: '#d4af37', spacing: 0.2, boxFill: '#0f1b3de6', art: 'rings', ...WEDDING }),
+  T('wed-grateful', 'So Very Grateful', 'Wedding Thank You', 'banner', 'portrait', { font: 'playfair', background: '#faf7f2', color: '#5c4033', border: 'none', borderColor: '#b08d57' },
+    { title: 'So Very Grateful', titleFont: 'great-vibes', titlePt: 36, accent: '#8b5e3c', frame: { border: '4px solid #ffffff' }, art: 'laurel', ...WEDDING }),
+  T('wed-champagne', 'Champagne', 'Wedding Thank You', 'circle', 'landscape', { font: 'playfair', background: '#f7f1e6', color: '#5b4632', border: 'thin', borderColor: '#c9a227' },
+    { title: 'Thanks for|Celebrating with Us', titleFont: 'great-vibes', titlePt: 30, accent: '#a67c52', frame: { border: '3px solid #ffffff' }, art: 'rings', frontArt: true, ...WEDDING }),
+  T('wed-black-tie', 'Black Tie', 'Wedding Thank You', 'duo', 'portrait', { font: 'cinzel', background: '#ffffff', color: '#111827', border: 'thick', borderColor: '#111827' },
+    { title: 'Thank You', titleFont: 'cinzel', titlePt: 26, accent: '#111827', spacing: 0.3, frame: { border: '1px solid #111827' }, art: 'laurel', ...WEDDING }),
   // New Year
   T('ny-happy', 'Happy New Year', 'New Year', 'hero3', 'portrait', { font: 'georgia', background: '#111827', color: '#f9fafb', border: 'none', borderColor: '#d4a017' },
     { title: 'Happy New Year', titleFont: 'great-vibes', titlePt: 38, accent: '#fcd34d', frame: { border: '3px solid #d4a017' }, art: 'fireworks', yearBig: true }),
@@ -267,13 +373,13 @@ function frontWords(t, orient, year, L) {
   const list = title.map((s) => [s, Math.round(t.titlePt * scale), big]);
   if (t.verse && !L.tight) list.push([t.verse, Math.round(10 * scale), { italic: true, gap: 0.3 }]);
   list.push(['{{from}}', Math.round(14 * scale), { gap: L.tight ? 0.2 : 0.5 }]);
-  if (t.yearBig) list.push([String(year), Math.round(22 * scale), { font: t.titleFont, color: t.accent, spacing: 0.2 }]);
+  if (t.noYear) { /* no year */ } else if (t.yearBig) list.push([String(year), Math.round(22 * scale), { font: t.titleFont, color: t.accent, spacing: 0.2 }]);
   else if (!/\{year\}/.test(t.title)) list.push([String(year), Math.round(10 * scale), { spacing: 0.3 }]);
   const html = lines(orient, list);
   return L.box ? `<div style="background-color:${t.boxFill};padding:0.5em 0.7em;border-radius:12px">${html}</div>` : html;
 }
 
-const spot = (t, [x, y, w, h]) => ({ type: 'photo', x, y, w, h, html: photoHtml({ border: t.frame?.border ?? '', radius: t.frame?.radius ?? '' }) });
+const spot = (t, [x, y, w, h, radius]) => ({ type: 'photo', x, y, w, h, html: photoHtml({ border: t.frame?.border ?? '', radius: radius ?? t.frame?.radius ?? '' }) });
 const artItem = (src, [x, y, w]) => ({ type: 'image', x, y, w, html: `<img src="${String(src).replace(/"/g, '&quot;')}" alt="" style="display:block;width:100%;height:auto">` });
 
 /**
@@ -285,10 +391,10 @@ export function cardSideItems(t, side, orient, { art = '', year = cardYear(t) } 
   const message = t.message ?? MESSAGES[t.id.replace(/^pc-/, '')] ?? MSG[t.theme];
   if (side === 'inside') {
     const [x, y, w] = INSIDE[o];
-    return [{ type: 'text', x, y, w, html: lines(o, [['Dear {{greeting}},', 14], [message, 14, { gap: 1 }], ['With love,', 14, { gap: 1.2 }], ['{{from}}', 18, { font: t.titleFont, color: t.accent, gap: 0.2 }]]) }];
+    return [{ type: 'text', x, y, w, html: lines(o, [['Dear {{greeting}},', 14], [message, 14, { gap: 1 }], [t.closing ?? 'With love,', 14, { gap: 1.2 }], ['{{from}}', 18, { font: t.titleFont, color: t.accent, gap: 0.2 }]]) }];
   }
   if (side === 'back') {
-    const B = BACK[o];
+    const B = BACKS[t.backPhotos ?? 2][o];
     const out = [];
     if (art) out.push(artItem(art, B.art));
     out.push({ type: 'text', x: B.words[0], y: B.words[1], w: B.words[2], html: lines(o, [[message, 13, { italic: true }]]) });
@@ -298,7 +404,17 @@ export function cardSideItems(t, side, orient, { art = '', year = cardYear(t) } 
   }
   const L = LAYOUTS[t.layout][o];
   const [x, y, w] = L.words;
-  return [...L.photos.map((p) => spot(t, p)), { type: 'text', x, y, w, html: frontWords(t, o, year, L) }];
+  const out = L.photos.map((p) => spot(t, p));
+  let top = y;
+  if (t.frontArt && art) {
+    // A small decoration centered above the words.
+    const [aw, ah] = cardArtSize(t);
+    const width = o === 'portrait' ? 16 : 11;
+    const [cw, ch] = o === 'portrait' ? [5, 7] : [7, 5];
+    out.push(artItem(art, [Math.round((x + (w - width) / 2) * 100) / 100, y, width]));
+    top = Math.round((y + (width * cw * ah) / (ch * aw) + 1.5) * 100) / 100;
+  }
+  return [...out, { type: 'text', x, y: top, w, html: frontWords(t, o, year, L) }];
 }
 
 /** One side of a template as Designer items, placed on the card (inside its border, if it has one). */

@@ -2754,7 +2754,7 @@ function wireDesign(mode, html, cardSides = null) {
     lineColor: () => (borderByKey(borderSel.value).css ? borderColor.value : canvas.dataset.color),
     cards: cardSides ? CARD_MEDIA : INVITE_MEDIA,
     side: () => curSide,
-    templateSide: (id, side, orient) => { const t = cardTemplateById(id); return t ? cardSideLayout(t, side, orient) : null; },
+    templateSide: (id, side, orient) => { const t = cardTemplateById(id); return t ? cardSideLayout(t, side, orient, { art: t.art ? 'art' : '' }) : null; },
   };
   const ed = mode === 'rows' ? createRowsEditor(root, ctx) : createFreeEditor(root, ctx);
   designer = ed;
