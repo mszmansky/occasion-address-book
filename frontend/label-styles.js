@@ -35,8 +35,9 @@ export function initialOf(last, name) {
 }
 
 // One line that shrinks to fit: size is the starting size in em of the label's height.
-const line = (text, size, cls = '', style = '') => `<span class="fit ${cls}" data-size="${size}" style="font-size:${size}em;${style}"><span>${esc(text)}</span></span>`;
-const addressBlock = (lines, size, cls = 'ad', style = '') => lines.map((l) => line(l, size, cls, style)).join('');
+const line = (text, size, cls = '', style = '', attr = '') => `<span class="fit ${cls}" data-size="${size}"${attr} style="font-size:${size}em;${style}"><span>${esc(text)}</span></span>`;
+// Address lines are marked, so small labels can print them bigger (see fitLabel).
+const addressBlock = (lines, size, cls = 'ad', style = '') => lines.map((l) => line(l, size, cls, style, ' data-ad')).join('');
 
 // ---------- artwork ----------
 const flourishBar = (y) => `<svg viewBox="0 0 220 12" style="left:.2em;width:2.225em;top:${y}em;height:.12em" aria-hidden="true">
@@ -763,17 +764,23 @@ export function fitLabel(root) {
   }
   // A line's text sits in an inner span, measured against the line's width (with a little room for
   // script flourishes past the last letter); a line without one is measured by its overflow.
+  // On small printed labels (a data-min-ad on a holder: the smallest readable address size, in em of
+  // the label's height) the address starts at that size; it gives way first if the label is full.
   const fits = [...root.querySelectorAll('.fit')];
   const tooWide = (el) => (el.firstElementChild ? el.firstElementChild.offsetWidth > el.clientWidth * 0.97 : el.scrollWidth > el.clientWidth + 0.5);
+  const base = (el) => Number(el.dataset.size) || 0.1;
   for (const el of fits) {
-    let s = Number(el.dataset.size) || 0.1;
+    const min = el.hasAttribute('data-ad') ? Number(el.closest('[data-min-ad]')?.dataset.minAd) || 0 : 0;
+    let s = Math.max(base(el), min);
     el.style.fontSize = `${s}em`;
     for (let i = 0; i < 40 && tooWide(el); i++) { s *= 0.95; el.style.fontSize = `${s}em`; }
   }
   for (const box of root.querySelectorAll('.txt')) {
     const inBox = [...box.querySelectorAll('.fit')];
-    for (let i = 0; i < 30 && box.scrollHeight > box.clientHeight + 0.5; i++) {
-      for (const el of inBox) el.style.fontSize = `${parseFloat(el.style.fontSize) * 0.95}em`;
+    const over = () => box.scrollHeight > box.clientHeight + 0.5;
+    for (let i = 0; i < 30 && over(); i++) {
+      const bigger = inBox.filter((el) => el.hasAttribute('data-ad') && parseFloat(el.style.fontSize) > base(el) * 1.001);
+      for (const el of bigger.length ? bigger : inBox) el.style.fontSize = `${parseFloat(el.style.fontSize) * 0.95}em`;
     }
   }
 }

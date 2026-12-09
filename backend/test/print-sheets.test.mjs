@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { labelSheetsHtml, envelopesHtml } from '../../frontend/print-sheets.js';
 
 const pages = (html) => html.match(/<section class="page/g)?.length ?? 0;
-const slots = (html) => [...html.matchAll(/class="slot[^"]*" style="left:([\d.]+)in;top:([\d.]+)in">(.*?)<\/div>(?=<div class="slot|<\/section>)/gs)];
+const slots = (html) => [...html.matchAll(/class="slot[^"]*" style="left:([\d.]+)in;top:([\d.]+)in"(?: data-min-ad="[\d.]+")?>(.*?)<\/div>(?=<div class="slot|<\/section>)/gs)];
 
 test('labels fill the sheet from the starting label, onto more sheets as needed', () => {
   const items = Array.from({ length: 30 }, (_, i) => `<div class="rl">L${i}</div>`);
@@ -21,7 +21,9 @@ test('return labels: Avery 5195 geometry, printer offsets, outlines on every lab
   const { body, css } = labelSheetsHtml(['<div class="rl">R</div>'], { sheet: 'avery5195', start: 60, offsetX: 0.05, offsetY: -0.02, outline: true });
   assert.equal(pages(body), 1);
   assert.equal((body.match(/class="slot outlined"/g) ?? []).length, 60);
-  assert.match(body, /left:6.5175in;top:9.8133in"><div class="rl">R<\/div>/); // label 60: column 4, row 15, nudged
+  // On these small labels the address prints at least 7.5 pt: 7.5 / 48 of the label's height.
+  assert.equal((body.match(/data-min-ad="0.1563"/g) ?? []).length, 60);
+  assert.match(body, /left:6.5175in;top:9.8133in" data-min-ad="0.1563"><div class="rl">R<\/div>/); // label 60: column 4, row 15, nudged
   assert.match(css, /height: 0.6667in; font-size: 0.6667in;/);
 });
 
@@ -42,7 +44,7 @@ test('envelopes: recipient centred on its line, return address top-left, or retu
 
 test('envelopes: the return address as a label design in the corner', () => {
   const { body, css } = envelopesHtml([{ to: ['The Smiths', '12 Oak St', 'Troy, MI  48083'], retLabel: '<div class="rl">R</div>' }], { envelope: 'a7', offsetX: 0.1 });
-  assert.match(body, /<div class="retl" style="left:0.45in;top:0.38in"><div class="rl">R<\/div><\/div>/);
+  assert.match(body, /<div class="retl" data-min-ad="0.1225" style="left:0.45in;top:0.38in"><div class="rl">R<\/div><\/div>/);
   assert.match(css, /\.retl \{ position: absolute; font-size: 0.85in; \}/);
   assert.ok(css.includes('.rl {'));
   assert.equal((body.match(/class="txt ret"/g) ?? []).length, 0);

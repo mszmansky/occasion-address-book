@@ -8,6 +8,10 @@ import { LABEL_CSS } from './label-styles.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const r = (n) => Number(n.toFixed(4));
+// The smallest size a return label's address prints at (points), so it stays readable on small
+// labels: as em of a label that's heightIn tall, for fitLabel.
+const AD_MIN_PT = 7.5;
+const minAdAttr = (heightIn) => ` data-min-ad="${r(AD_MIN_PT / (heightIn * 72))}"`;
 
 const BASE_CSS = `
 html, body { margin: 0; }
@@ -24,6 +28,7 @@ html, body { margin: 0; }
 export function labelSheetsHtml(items, { sheet = 'avery5160', start = 1, offsetX = 0, offsetY = 0, outline = false } = {}) {
   const s = LABEL_SHEETS[sheet] ?? LABEL_SHEETS.avery5160;
   const per = s.cols * s.rows;
+  const minAd = minAdAttr(Math.min(s.height, 1.25));
   const first = Math.min(Math.max(1, Math.floor(start) || 1), per) - 1;
   const pages = Math.max(1, Math.ceil((first + items.length) / per));
   let body = '';
@@ -35,7 +40,7 @@ export function labelSheetsHtml(items, { sheet = 'avery5160', start = 1, offsetX
       if (!item && !outline) continue;
       const x = s.left + (pos % s.cols) * s.pitchX + offsetX;
       const y = s.top + Math.floor(pos / s.cols) * s.pitchY + offsetY;
-      slots += `<div class="slot${outline ? ' outlined' : ''}" style="left:${r(x)}in;top:${r(y)}in">${item}</div>`;
+      slots += `<div class="slot${outline ? ' outlined' : ''}" style="left:${r(x)}in;top:${r(y)}in"${minAd}>${item}</div>`;
     }
     body += `<section class="page">${slots}</section>`;
   }
@@ -60,7 +65,7 @@ export function envelopesHtml(items, { envelope = 'a7', offsetX = 0, offsetY = 0
   const [w, h] = e.page;
   const block = (lines) => lines.map((l) => `<span class="fit" data-size="1" style="font-size:1em">${esc(l)}</span>`).join('');
   const body = items.map(({ to = [], ret = [], retLabel = '' }) => `<section class="page${outline ? ' outlined' : ''}">
-    ${retLabel ? `<div class="retl" style="left:${r(e.returnAt[0] + offsetX)}in;top:${r(e.returnAt[1] + offsetY)}in">${retLabel}</div>` : ret.length ? `<div class="txt ret" style="left:${r(e.returnAt[0] + offsetX)}in;top:${r(e.returnAt[1] + offsetY)}in;width:${e.returnMaxWidth}in;height:1.2in;font-size:${e.returnPt}pt">${block(ret)}</div>` : ''}
+    ${retLabel ? `<div class="retl"${minAdAttr(e.returnLabelIn)} style="left:${r(e.returnAt[0] + offsetX)}in;top:${r(e.returnAt[1] + offsetY)}in">${retLabel}</div>` : ret.length ? `<div class="txt ret" style="left:${r(e.returnAt[0] + offsetX)}in;top:${r(e.returnAt[1] + offsetY)}in;width:${e.returnMaxWidth}in;height:1.2in;font-size:${e.returnPt}pt">${block(ret)}</div>` : ''}
     ${to.length ? `<div class="txt to" style="left:${r(e.toLeft + offsetX)}in;top:${r(e.toCenterY - 0.85 + offsetY)}in;width:${e.toMaxWidth}in;height:1.7in;font-size:${e.toMaxPt}pt">${block(to)}</div>` : ''}
   </section>`).join('');
   const labels = items.some((it) => it.retLabel);
