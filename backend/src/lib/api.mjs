@@ -209,7 +209,7 @@ export function parseDesign(b) {
 // Custom designs: each person keeps up to CUSTOM_MAX named designs of their own for emails, and as
 // many for invitations, to start occasions from. Saving a design in the Designer saves it here by its
 // name: the same name replaces it, a new name takes another place.
-export const CUSTOM_MAX = 3;
+export const CUSTOM_MAX = 12;
 const OCC_NOTE_MAX = 500; // a household's note on an occasion
 const DESIGN_KINDS = { email: 'email', invite: 'invitation', card: 'card' };
 

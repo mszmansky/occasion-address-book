@@ -1844,7 +1844,7 @@ function occasionModal(o) {
 // the template themes and "Custom Emails / Invitations": the person's own named designs, up to
 // CUSTOM_MAX of each, saved from the Designer. Clicking one picks it; Save puts it on the occasion.
 const CUSTOM = 'custom';
-const CUSTOM_MAX = 3;
+const CUSTOM_MAX = 12;
 // The Blank card in the custom list: opens an empty page in the Designer.
 const BLANK = 'blank';
 const BLANK_DESIGN = { ...DESIGN_DEFAULTS, html: '<p><br></p>' };
