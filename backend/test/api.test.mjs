@@ -1044,3 +1044,13 @@ test('a household note for one occasion: saved, cleared, checked, and filled int
   r = await call('PUT', `/occasions/${o.id}/note`, { householdId: a.id, note: '' });
   assert.equal(r.body.tag.note, undefined);
 });
+
+test('the profile carries the Gravatar address for the sign-in email', async () => {
+  const { gravatarUrl } = await import('../src/lib/api.mjs');
+  // Gravatar's documented hashing: SHA-256 of the trimmed, lowercased email.
+  const { createHash } = await import('node:crypto');
+  const expected = createHash('sha256').update('mike@example.com').digest('hex');
+  assert.equal(gravatarUrl('  Mike@Example.com '), `https://gravatar.com/avatar/${expected}?s=160&r=g&d=404`);
+  const { call } = await setup();
+  assert.equal((await call('GET', '/me')).body.profile.gravatarUrl, gravatarUrl('mike@example.com'));
+});

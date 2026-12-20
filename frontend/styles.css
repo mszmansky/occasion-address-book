@@ -183,6 +183,8 @@ legend { padding: 0 6px; font-weight: 600; font-size: 13px; }
 .user-name { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .user-email { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .avatar { border-radius: 50%; object-fit: cover; flex: none; display: block; background: var(--surface-2); }
+.avatar-stack { position: relative; flex: none; display: block; }
+.avatar-stack > img.avatar { position: absolute; inset: 0; background: none; }
 .avatar-initials { display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; letter-spacing: .02em; }
 .avatar-row { display: flex; align-items: center; gap: 16px; }
 .avatar-row .busy { opacity: .4; }

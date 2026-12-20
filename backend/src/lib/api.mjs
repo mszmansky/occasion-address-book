@@ -18,6 +18,12 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const newId = () => randomBytes(8).toString('hex');
 const tokenHash = (t) => createHash('sha256').update(t).digest('hex');
+
+/** Gravatar's address for an email: SHA-256 of the trimmed, lowercased address. 160px for sharp 72px circles. */
+export function gravatarUrl(email) {
+  const hash = createHash('sha256').update(String(email ?? '').trim().toLowerCase()).digest('hex');
+  return `https://gravatar.com/avatar/${hash}?s=160&r=g&d=404`;
+}
 const US_COUNTRY = /^(us|usa|u\.s\.a?\.?|united states( of america)?)$/i;
 // An address in one comparable form: same letters, any case or spacing.
 const addressKey = (a = {}) => (a.country && !US_COUNTRY.test(a.country.trim()) ? null
@@ -403,15 +409,21 @@ export function createApi({ repo, verify, mailer, appUrl, files, media, director
 
   // ---------- profile ----------
   // The profile as the app sees it: the stored photo becomes a link that works for an hour.
-  async function publicProfile(p) {
+  // gravatarUrl is the person's Gravatar, if they have one (d=404 makes Gravatar answer "not found"
+  // when they don't, so the app shows initials). An uploaded photo always wins.
+  async function publicProfile(p, email) {
     const { avatar, ...rest } = strip(p);
-    return { ...rest, avatarUrl: avatar && files ? await files.signDownload(avatar.key, { name: 'avatar', type: avatar.type }) : undefined };
+    return {
+      ...rest,
+      avatarUrl: avatar && files ? await files.signDownload(avatar.key, { name: 'avatar', type: avatar.type }) : undefined,
+      gravatarUrl: email ? gravatarUrl(email) : undefined,
+    };
   }
 
   // Everything in Settings is the person's own, the return address included, whichever book is open.
   async function meResponse(user, own) {
     return {
-      profile: { ...(await publicProfile(own)), returnAddress: own.returnAddress ?? {} },
+      profile: { ...(await publicProfile(own, user.email)), returnAddress: own.returnAddress ?? {} },
       book: user.book.role === 'owner'
         ? { id: user.book.id, role: 'owner', canEdit: true }
         : { id: user.book.id, role: user.book.role, canEdit: canEdit(user), ownerName: user.book.ownerName, ownerEmail: user.book.ownerEmail },
