@@ -31,7 +31,7 @@ function createFakeDirectory(existing = {}) {
   };
 }
 
-async function setup({ media = createFakeFiles(), addressChecker, mailer = createFakeMailer(), allowedEmails = '*', files = createFakeFiles(), directory = createFakeDirectory({ 'kim@example.com': 'user-kim', 'mike@example.com': 'user-1' }) } = {}) {
+async function setup({ fetchFile, media = createFakeFiles(), addressChecker, mailer = createFakeMailer(), allowedEmails = '*', files = createFakeFiles(), directory = createFakeDirectory({ 'kim@example.com': 'user-kim', 'mike@example.com': 'user-1' }) } = {}) {
   const repo = createMemoryRepo();
   const tokens = await createTokenFactory();
   let clock = new Date('2026-11-01T15:00:00Z');
@@ -47,6 +47,7 @@ async function setup({ media = createFakeFiles(), addressChecker, mailer = creat
     now: () => clock,
     log: { error() {} },
     pause: async () => {},
+    ...(fetchFile ? { fetchFile } : {}),
   });
   // claims: who's calling; book: which address book (owner's account id), like the app's x-book header.
   const call = async (method, path, body, { token, claims, book } = {}) => {
@@ -1053,4 +1054,46 @@ test('the profile carries the Gravatar address for the sign-in email', async () 
   assert.equal(gravatarUrl('  Mike@Example.com '), `https://gravatar.com/avatar/${expected}?s=160&r=g&d=404`);
   const { call } = await setup();
   assert.equal((await call('GET', '/me')).body.profile.gravatarUrl, gravatarUrl('mike@example.com'));
+});
+
+test('a card emailed as pictures: words above, the card pictures in the email, per household or shared', async () => {
+  const fetched = [];
+  const fetchFile = async (url) => { fetched.push(url); return { ok: true, arrayBuffer: async () => new TextEncoder().encode(`JPEG of ${url}`).buffer }; };
+  const { call, mailer } = await setup({ fetchFile });
+  const a = (await call('POST', '/households', { labelName: 'The Smiths', greeting: 'Linda and John', members: [{ firstName: 'Linda', email: 'linda@example.com' }] })).body.household;
+  const b = (await call('POST', '/households', { labelName: 'The Lees', members: [{ firstName: 'Ann', email: 'ann@example.com' }] })).body.household;
+  const c = (await call('POST', '/households', { labelName: 'No Email' })).body.household;
+  const o = (await call('POST', '/occasions', { name: 'Christmas Cards', kind: 'card' })).body.occasion;
+  const pic = (n) => `https://cards.example.com/media/${String(n).repeat(32)}.jpg`;
+  // A card occasion with a design only.
+  assert.equal((await call('POST', `/occasions/${o.id}/card-emails`, { subject: 'Merry Christmas', shared: [pic(1)], householdIds: [a.id] })).status, 400);
+  await call('PUT', `/occasions/${o.id}/design`, { html: '<div data-free="card5x7" data-orient="portrait" data-aspect="5:7" style="position:absolute;inset:0"></div>', back: '', inside: '' });
+  await call('PUT', `/occasions/${o.id}/tags`, { add: [a.id, b.id, c.id] });
+  await call('PUT', `/occasions/${o.id}/note`, { householdId: a.id, note: 'the china' });
+  // Pictures must be ones uploaded here, and there must be a subject.
+  assert.equal((await call('POST', `/occasions/${o.id}/card-emails`, { subject: 'Hi', shared: ['https://evil.example.com/media/x.jpg'], householdIds: [a.id] })).status, 400);
+  assert.equal((await call('POST', `/occasions/${o.id}/card-emails`, { subject: ' ', shared: [pic(1)], householdIds: [a.id] })).status, 400);
+  const r = await call('POST', `/occasions/${o.id}/card-emails`, {
+    subject: 'Merry Christmas', message: 'Dear {{greeting}},\nThank you for {{note}}!',
+    shared: [pic(1), pic(2)], images: { [a.id]: [pic(3), pic(2)] }, householdIds: [a.id, b.id, c.id],
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.results.map((x) => x.status), ['sent', 'sent', 'skipped']);
+  const [toA, toB] = mailer.sent.slice(-2);
+  assert.deepEqual(toA.to, ['linda@example.com']);
+  assert.equal(toA.subject, 'Merry Christmas');
+  assert.match(toA.html, /Dear Linda and John,<br>Thank you for the china!/);
+  assert.match(toA.html, /<img src="cid:card1"[^>]*>.*<img src="cid:card2"/s);
+  assert.deepEqual(toA.images.map((x) => [x.cid, x.type, Buffer.from(x.data).toString()]), [['card1', 'image/jpeg', `JPEG of ${pic(3)}`], ['card2', 'image/jpeg', `JPEG of ${pic(2)}`]]);
+  assert.match(toA.text, /^Dear Linda and John,\nThank you for the china!/);
+  assert.deepEqual(toB.images.map((x) => Buffer.from(x.data).toString()), [`JPEG of ${pic(1)}`, `JPEG of ${pic(2)}`]);
+  assert.equal(new Set(fetched).size, fetched.length, 'each picture fetched once');
+  // Marked sent; the subject and message are kept for next time.
+  const got = (await call('GET', `/occasions/${o.id}`)).body;
+  assert.ok(got.tags.find((t) => t.householdId === a.id).invitedAt);
+  assert.deepEqual(got.occasion.cardEmail, { subject: 'Merry Christmas', message: 'Dear {{greeting}},\nThank you for {{note}}!' });
+  // A test goes to me.
+  const t = await call('POST', `/occasions/${o.id}/card-emails`, { test: true, subject: 'Merry Christmas', message: 'Hi', images: [pic(4)] });
+  assert.equal(t.body.sentTo, 'mike@example.com');
+  assert.equal(mailer.sent.at(-1).subject, '[Test] Merry Christmas');
 });

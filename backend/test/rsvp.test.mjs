@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTime, zonedToUtc, buildIcs, eventTimes } from '../src/lib/ics.mjs';
-import { buildRawEmail } from '../src/lib/mailer.mjs';
+import { buildRawEmail, buildRawEmailWithImages } from '../src/lib/mailer.mjs';
 
 test('reads the time people type', () => {
   for (const [t, want] of [['7:00 PM', [19, 0]], ['7pm', [19, 0]], ['7:30 p.m.', [19, 30]], ['19:00', [19, 0]], ['noon', [12, 0]], ['12 AM', [0, 0]], ['12:15pm', [12, 15]], ['6:30 PM – 10 PM', [18, 30]]]) {
@@ -37,4 +37,12 @@ test('an email with a calendar invite is one MIME message: text, HTML and the in
   assert.match(raw, /Content-Type: text\/calendar; charset=UTF-8; method=REQUEST/);
   assert.match(raw, /Content-Disposition: attachment; filename="invite.ics"/);
   assert.match(raw, /--Bm--/);
+});
+
+test('an email with pictures in it: text and HTML alternatives, each picture inline with its Content-ID', () => {
+  const raw = buildRawEmailWithImages({ from: '"Mike" <noreply@x.com>', to: ['a@b.com'], replyTo: 'm@x.com', subject: 'Merry Christmas', html: '<img src="cid:card1">', text: 'Hi', images: [{ cid: 'card1', type: 'image/jpeg', data: Buffer.from('JPEGDATA') }], boundary: 'B' });
+  assert.match(raw, /^From: "Mike" <noreply@x.com>\r\nTo: a@b.com\r\nReply-To: m@x.com\r\nSubject: Merry Christmas\r\nMIME-Version: 1.0\r\nContent-Type: multipart\/related; boundary="Br"; type="multipart\/alternative"/);
+  assert.match(raw, /--Br\r\nContent-Type: multipart\/alternative; boundary="Ba"/);
+  assert.match(raw, /Content-Type: image\/jpeg; name="card1.jpg"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <card1>\r\nContent-Disposition: inline; filename="card1.jpg"\r\n\r\nSlBFR0RBVEE=\r\n--Br--/);
+  assert.ok(raw.includes(Buffer.from('<img src="cid:card1">').toString('base64')));
 });

@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpError } from './auth.mjs';
 import { userPk } from './repo.mjs';
-import { buildAddressReceived, buildAddressRequest, buildInvite, buildPasswordChanged, buildHouseholdsNotice, buildRsvpNotice, buildShareNotice } from './email.mjs';
+import { buildAddressReceived, buildAddressRequest, buildCardEmail, buildInvite, buildPasswordChanged, buildHouseholdsNotice, buildRsvpNotice, buildShareNotice } from './email.mjs';
 import { buildIcs } from './ics.mjs';
 import { cleanDesignHtml } from './sanitize.mjs';
 import { BORDERS, FONTS, longDate } from './design-core.mjs';
@@ -288,7 +288,7 @@ export const APP_DEFAULTS = { idleMinutes: 30 }; // sign out after this long wit
 export const IDLE_RANGE = [5, 480];
 const fullName = (p) => [p.firstName, p.lastName].filter(Boolean).join(' ');
 
-export function createApi({ repo, verify, mailer, appUrl, files, media, directory, addressChecker, now = () => new Date(), log = console, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export function createApi({ repo, verify, mailer, appUrl, files, media, directory, addressChecker, now = () => new Date(), log = console, pause = (ms) => new Promise((r) => setTimeout(r, ms)), fetchFile = (url) => fetch(url) }) {
   const routes = [];
   // open: no sign-in (the address-check page). write: changes the book or sends email, so
   // View-only people can't.
@@ -1133,6 +1133,93 @@ export function createApi({ repo, verify, mailer, appUrl, files, media, director
       } catch (e) {
         log.error(e);
         const reason = sesHint(e, 'Sending failed');
+        await repo.put({ ...tag, inviteError: reason });
+        results.push({ householdId: hid, status: 'failed', reason });
+      }
+    }
+    return { results };
+  }, { write: true });
+
+  // A printed card emailed as pictures: the app turns each side of the card into a picture and
+  // uploads it (pictures that differ by household, such as an inside with "Dear {{greeting}}", come
+  // per household; the rest are shared). Each email has a few words of real text (the message)
+  // above the pictures, which go in the email itself rather than as links.
+  const CARD_PICTURE = /^media\/[a-f0-9]{32}\.(jpe?g|png)$/;
+  const CARD_PICTURE_MAX = 5 * 1024 * 1024;
+  const CARD_PICTURES_MAX = 4;
+  route('POST', '/occasions/:id/card-emails', async ({ user, params, body }) => {
+    const o = await mustGet(user, `OCC#${params.id}`, 'Occasion');
+    if (kindOf(o) !== 'card' || !o.design?.html) throw new HttpError(400, 'Design the card first');
+    const subject = String(body.subject ?? '').trim().slice(0, 200);
+    const message = String(body.message ?? '').trim().slice(0, 2000);
+    if (!subject) throw new HttpError(400, 'Subject is required');
+    const base = `${String(appUrl).replace(/\/$/, '')}/`;
+    const urlsOf = (list) => {
+      if (!Array.isArray(list) || !list.length || list.length > CARD_PICTURES_MAX) throw new HttpError(400, 'The card\'s pictures are missing');
+      return list.map((u) => {
+        const key = typeof u === 'string' && u.startsWith(base) ? u.slice(base.length) : '';
+        if (!CARD_PICTURE.test(key)) throw new HttpError(400, 'The card\'s pictures must be uploaded here first');
+        return u;
+      });
+    };
+    // Each picture is fetched once per request.
+    const fetched = new Map();
+    const picture = async (url) => {
+      if (!fetched.has(url)) {
+        fetched.set(url, (async () => {
+          const res = await fetchFile(url);
+          if (!res.ok) throw new HttpError(502, 'A picture of the card could not be read');
+          const data = Buffer.from(await res.arrayBuffer());
+          if (data.length > CARD_PICTURE_MAX) throw new HttpError(400, 'A picture of the card is too large');
+          return { type: /\.png$/.test(url) ? 'image/png' : 'image/jpeg', data };
+        })());
+      }
+      return fetched.get(url);
+    };
+    const pictures = async (urls) => (await Promise.all(urls.map(picture))).map((p, i) => ({ ...p, cid: `card${i + 1}` }));
+    const profile = await getProfile(user);
+    const fromName = senderName(profile);
+    // The subject and message are kept for next time.
+    if (o.cardEmail?.subject !== subject || o.cardEmail?.message !== message) await repo.put({ ...o, cardEmail: { subject, message } });
+
+    if (body.test) {
+      const sample = (await repo.query(bk(user), `TAG#${params.id}#`))[0];
+      const h = sample ? await repo.get(bk(user), `HH#${sample.householdId}`) : null;
+      const images = await pictures(urlsOf(body.images));
+      const msg = buildCardEmail({ occasion: o, household: h ?? { labelName: fullName(profile) || 'Friend' }, fromName, greeting: typeof body.greeting === 'string' ? body.greeting.slice(0, 160) : undefined, note: sample?.note, subject, message, count: images.length, test: true });
+      try {
+        await mailer.send({ to: user.email, ...msg, images, fromName, replyTo: user.email });
+      } catch (e) {
+        log.error(e);
+        throw new HttpError(502, sesHint(e, 'The test email could not be sent.'));
+      }
+      return { sentTo: user.email };
+    }
+
+    const hids = ids(body.householdIds, 'householdIds', { max: INVITE_BATCH });
+    const perHousehold = body.images && typeof body.images === 'object' && !Array.isArray(body.images) ? body.images : {};
+    const greetings = body.greetings && typeof body.greetings === 'object' ? body.greetings : {};
+    // Every household's pictures are checked before anything is sent.
+    const urls = Object.fromEntries(hids.map((hid) => [hid, urlsOf(perHousehold[hid] ?? body.shared)]));
+    const results = [];
+    for (const [i, hid] of hids.entries()) {
+      const tag = await repo.get(bk(user), `TAG#${params.id}#${hid}`);
+      const h = await repo.get(bk(user), `HH#${hid}`);
+      if (!tag || !h) { results.push({ householdId: hid, status: 'skipped', reason: 'Not on this occasion\'s list' }); continue; }
+      const ticked = Array.isArray(tag.to) ? (h.members ?? []).filter((m) => m.email && tag.to.includes(m.id)).map((m) => m.email.toLowerCase()) : [];
+      const to = ticked.length ? [...new Set(ticked)] : inviteRecipients(h, 'default');
+      if (!to.length) { results.push({ householdId: hid, status: 'skipped', reason: 'No email address' }); continue; }
+      try {
+        const images = await pictures(urls[hid]);
+        if (i) await pause(120); // stay under SES's per-second send rate
+        const greeting = typeof greetings[hid] === 'string' && greetings[hid].trim() ? greetings[hid].trim().slice(0, 160) : undefined;
+        await mailer.send({ to, ...buildCardEmail({ occasion: o, household: h, fromName, greeting, note: tag.note, subject, message, count: images.length }), images, fromName, replyTo: user.email });
+        const { inviteError, ...t } = tag;
+        await repo.put({ ...t, invitedAt: nowIso(), invitedTo: to });
+        results.push({ householdId: hid, status: 'sent', to });
+      } catch (e) {
+        log.error(e);
+        const reason = e instanceof HttpError ? e.message : sesHint(e, 'Sending failed');
         await repo.put({ ...tag, inviteError: reason });
         results.push({ householdId: hid, status: 'failed', reason });
       }

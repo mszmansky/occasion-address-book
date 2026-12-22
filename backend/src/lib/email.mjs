@@ -11,7 +11,7 @@ export const fmtDate = (iso) => (iso
   })
   : '');
 
-import { designText, fieldValues, fontLink, renderDesign } from './design-core.mjs';
+import { designText, fieldValues, fillFields, fontLink, renderDesign } from './design-core.mjs';
 
 // Plain text the user typed → paragraphs, keeping single line breaks.
 const paragraphs = (text) => String(text ?? '').trim().split(/\n{2,}/).filter(Boolean)
@@ -48,6 +48,23 @@ function rsvpBlock(rsvp) {
 ${rsvp.icsUrl ? `<tr><td align="center" style="padding-top:10px;font:14px Arial,sans-serif"><a href="${esc(rsvp.icsUrl)}" style="color:#9f1239">Add to calendar</a></td></tr>` : ''}</table>`;
   const text = `Will you be there? RSVP: ${rsvp.url}${rsvp.icsUrl ? `\nAdd to calendar: ${rsvp.icsUrl}` : ''}`;
   return { html, text };
+}
+
+/**
+ * A printed card emailed as pictures: a few words of real text (the message, with its fields such as
+ * {{greeting}} filled in), then the card's pictures, which the mailer attaches as cid:card1, cid:card2….
+ */
+export function buildCardEmail({ occasion, household, fromName, greeting: chosen, note = '', subject, message, count, test = false }) {
+  const greeting = chosen || household?.greeting || household?.labelName || '';
+  const values = fieldValues({ occasion, greeting, fromName, note });
+  const words = fillFields(esc(message ?? ''), values).replace(/\r?\n/g, '<br>');
+  const alt = `A card from ${fromName || 'us'}`;
+  const pictures = Array.from({ length: count }, (_, i) => `<img src="cid:card${i + 1}" alt="${esc(alt)}" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;margin:0 auto 16px">`).join('');
+  const html = `<!DOCTYPE html><html><body style="margin:0;padding:16px;background:#ffffff">`
+    + `<div style="max-width:600px;margin:0 auto;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#222222">`
+    + `${words ? `<p style="margin:0 0 16px">${words}</p>` : ''}${pictures}</div></body></html>`;
+  const text = `${fillFields(message ?? '', values).replace(/<br>/g, '\n').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")}\n\n(${alt} is in the pictures in this email.)`;
+  return { subject: `${test ? '[Test] ' : ''}${subject || occasion.name}`, html, text };
 }
 
 export function buildInvite({ occasion, household, fromName, greeting: chosen, note = '', test = false, rsvp = null }) {

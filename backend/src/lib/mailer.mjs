@@ -49,11 +49,65 @@ export function buildRawEmail({ from, to, replyTo, subject, html, text, calendar
   ].filter((l, i, all) => l !== '' || all[i - 1] !== '' || i < 6).join('\r\n');
 }
 
+/**
+ * A whole email as MIME with pictures shown in it (a card emailed as pictures): text and HTML as
+ * alternatives, the HTML and its pictures together (multipart/related), each picture inline with a
+ * Content-ID the HTML points to (<img src="cid:…">). images: [{ cid, type, data (Buffer) }].
+ */
+export function buildRawEmailWithImages({ from, to, replyTo, subject, html, text, images, boundary = `oab${Date.now().toString(36)}` }) {
+  const alt = `${boundary}a`;
+  const rel = `${boundary}r`;
+  const part = (type, body) => `Content-Type: ${type}\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(body)}\r\n`;
+  const fromLine = from.replace(/^"([^"]*)"/, (m, name) => (/^[\x20-\x7e]*$/.test(name) ? m : headerText(name)));
+  const lines = [
+    `From: ${fromLine}`,
+    `To: ${(Array.isArray(to) ? to : [to]).join(', ')}`,
+    ...(replyTo ? [`Reply-To: ${replyTo}`] : []),
+    `Subject: ${headerText(subject)}`,
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/related; boundary="${rel}"; type="multipart/alternative"`,
+    '',
+    `--${rel}`,
+    `Content-Type: multipart/alternative; boundary="${alt}"`,
+    '',
+    `--${alt}`,
+    part('text/plain; charset=UTF-8', text),
+    `--${alt}`,
+    part('text/html; charset=UTF-8', html),
+    `--${alt}--`,
+    '',
+  ];
+  for (const img of images) {
+    const ext = img.type === 'image/png' ? 'png' : 'jpg';
+    lines.push(
+      `--${rel}`,
+      `Content-Type: ${img.type}; name="${img.cid}.${ext}"`,
+      'Content-Transfer-Encoding: base64',
+      `Content-ID: <${img.cid}>`,
+      `Content-Disposition: inline; filename="${img.cid}.${ext}"`,
+      '',
+      img.data.toString('base64').replace(/.{76}/g, '$&\r\n'),
+    );
+  }
+  lines.push(`--${rel}--`, '');
+  return lines.join('\r\n');
+}
+
 export function createSesMailer({ from, configurationSet, client } = {}) {
   const ses = client ?? new SESv2Client({});
   return {
-    // calendar: an .ics invitation to include (sent as a whole MIME message).
-    async send({ to, subject, html, text, fromName, replyTo, calendar }) {
+    // calendar: an .ics invitation to include; images: pictures shown in the email (see
+    // buildRawEmailWithImages). Either way it's sent as a whole MIME message.
+    async send({ to, subject, html, text, fromName, replyTo, calendar, images }) {
+      if (images?.length) {
+        await ses.send(new SendEmailCommand({
+          FromEmailAddress: fromHeader(from, fromName),
+          Destination: { ToAddresses: Array.isArray(to) ? to : [to] },
+          ConfigurationSetName: configurationSet || undefined,
+          Content: { Raw: { Data: Buffer.from(buildRawEmailWithImages({ from: fromHeader(from, fromName), to, replyTo, subject, html, text, images }), 'utf8') } },
+        }));
+        return;
+      }
       if (calendar) {
         await ses.send(new SendEmailCommand({
           FromEmailAddress: fromHeader(from, fromName),

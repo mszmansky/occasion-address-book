@@ -975,7 +975,9 @@ label > span.hint { display: block; }
 .check-result .row-gap { justify-content: flex-start; }
 
 /* Occasion types: Emails have no Mailed column; Cards and Invitations have no Email column. */
-.rcpt.kind-email .col-mailed, .rcpt.kind-card .col-email, .rcpt.kind-invite .col-email { display: none !important; }
+.rcpt.kind-email .col-mailed, .rcpt.kind-card:not(.card-email) .col-email, .rcpt.kind-invite .col-email { display: none !important; }
+.card-email-preview { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.card-email-preview .preview-page { width: 200px; margin: 0; }
 
 /* ---------- design window ---------- */
 .design-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }

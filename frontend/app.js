@@ -1622,7 +1622,8 @@ function renderOccasion() {
       <p class="muted" style="margin:2px 0 0">${[KIND_LABEL[kind], when, kind === 'card' ? '' : o.location].filter(Boolean).map(esc).join(' · ')}</p></div>
     <div class="actions">
       ${canEdit() ? `<button class="btn" data-action="edit-occasion">${PENCIL} Edit</button>
-      ${kind === 'email' ? `<button class="btn primary" data-action="invites" ${withEmail ? '' : 'disabled'}>${MAIL} Send emails…</button>` : ''}` : ''}
+      ${kind === 'email' ? `<button class="btn primary" data-action="invites" ${withEmail ? '' : 'disabled'}>${MAIL} Send emails…</button>` : ''}
+      ${kind === 'card' && o.design?.html ? `<button class="btn" data-action="card-emails" ${withEmail ? '' : 'disabled'}>${MAIL} Email…</button>` : ''}` : ''}
       ${kind !== 'email' ? `<button class="btn primary" data-action="print" ${onList.length ? '' : 'disabled'}>Print…</button>` : ''}
     </div>
   </div>
@@ -1646,7 +1647,7 @@ function renderOccasion() {
     ${canEdit() ? `<button class="link" data-action="bulk-tag" data-add="1">Add all shown to the list</button>
     <button class="link" data-action="bulk-tag" data-add="">Remove all shown</button>` : ''}
   </div>
-  <div class="panel tight"><table class="items rcpt kind-${kind}">
+  <div class="panel tight"><table class="items rcpt kind-${kind}${kind === 'card' && o.design?.html ? ' card-email' : ''}">
     <thead><tr><th style="width:44px"><span class="sr">On the list</span></th><th>Household</th><th>Greeting</th><th>${kind === 'email' ? 'People' : 'Address'}</th><th class="col-note">Note</th><th class="col-mailed">Mailed</th><th class="col-email">Email</th></tr></thead>
     <tbody id="rcpt-rows"></tbody></table></div>`;
 }
@@ -3413,6 +3414,170 @@ async function sendInvites(form) {
   return undefined;
 }
 
+// ---------- a printed card emailed as pictures ----------
+// Each side of the card (front, the inside of a folded card, back) becomes a picture in the email,
+// under a few words of real text. Sides with {{greeting}} or {{note}} are made for each household;
+// the rest once for everyone.
+const CARD_EMAIL_MESSAGE = 'Dear {{greeting}},\n\nWe hope you enjoy our card!\n\n{{from}}';
+const hasCardParts = (h) => /data-item=/.test(h ?? '');
+const personalSide = (h) => /\{\{\s*(greeting|note)\s*\}\}/.test(h ?? '');
+function cardEmailSides(o) {
+  const d = o.design ?? {};
+  const folded = CARD_MEDIA[/data-free="([^"]+)"/.exec(d.html ?? '')?.[1]]?.folded;
+  return [d.html, folded && hasCardParts(d.inside) ? d.inside : '', hasCardParts(d.back) ? d.back : ''].filter(Boolean);
+}
+let htmlToImageLib = null;
+const loadHtmlToImage = () => (htmlToImageLib ??= new Promise((resolve, reject) => {
+  const s = Object.assign(document.createElement('script'), { src: 'vendor/html-to-image.js' });
+  s.onload = () => resolve(window.htmlToImage);
+  s.onerror = () => { htmlToImageLib = null; reject(new Error('The card pictures could not be made. Try again.')); };
+  document.head.append(s);
+}));
+// The design's web fonts with the font files written in, so the pictures use them (a picture of the
+// page can't fetch fonts itself). Fetched once per set of fonts.
+const embeddedFonts = new Map();
+const asDataUrl = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
+function embeddedFontCss(design) {
+  const href = fontLink(design);
+  if (!href) return Promise.resolve('');
+  if (!embeddedFonts.has(href)) {
+    embeddedFonts.set(href, (async () => {
+      const css = await (await fetch(href)).text();
+      const urls = [...new Set([...css.matchAll(/url\((https?:[^)]+)\)/g)].map((m) => m[1]))];
+      const files = await Promise.all(urls.map(async (u) => [u, await asDataUrl(await (await fetch(u)).blob())]));
+      return files.reduce((text, [u, data]) => text.split(u).join(data), css);
+    })().catch(() => { embeddedFonts.delete(href); return ''; }));
+  }
+  return embeddedFonts.get(href);
+}
+/** One side of the card, filled in, as a JPEG (1200 pixels wide), uploaded; resolves to its address. */
+async function cardPicture(o, html, values) {
+  const lib = await loadHtmlToImage();
+  loadFont(o.design);
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:600px';
+  holder.innerHTML = renderDesign({ ...o.design, html }, values);
+  document.body.append(holder);
+  try {
+    await document.fonts.ready;
+    await Promise.all([...holder.querySelectorAll('img')].map((im) => (im.complete ? null : new Promise((r) => { im.onload = r; im.onerror = r; }))));
+    const el = holder.firstElementChild;
+    const opts = { pixelRatio: 2, quality: 0.88, backgroundColor: '#ffffff', fontEmbedCSS: await embeddedFontCss(o.design) };
+    await lib.toJpeg(el, opts); // Safari draws the pictures in it only from the second time
+    const blob = await (await fetch(await lib.toJpeg(el, opts))).blob();
+    return await uploadPicture(blob, 'image/jpeg');
+  } finally {
+    holder.remove();
+  }
+}
+
+function cardEmailsModal() {
+  const o = state.occ.occasion;
+  const tags = tagMap();
+  const byId = hhById();
+  const withEmail = [...tags.values()].map((t) => ({ t, h: byId.get(t.householdId) }))
+    .filter((x) => x.h && allEmails(x.h).length).sort((a, b) => byName(a.h, b.h));
+  const notSent = withEmail.filter((x) => !x.t.invitedAt);
+  const sample = withEmail[0]?.h;
+  const values = fieldValues({ occasion: o, greeting: sample ? greetingFor(sample, inviteGreetStyle(o)) : 'Friend', fromName: fromName(), note: sample ? tags.get(sample.id)?.note : '' });
+  loadFont(o.design);
+  openModal('Email cards', `
+    <label>Subject<input name="subject" maxlength="200" required value="${val(o.cardEmail?.subject ?? o.name)}"></label>
+    <label>Message<textarea name="message" rows="5" maxlength="2000">${esc(o.cardEmail?.message ?? CARD_EMAIL_MESSAGE)}</textarea></label>
+    <div class="card-email-preview">${cardEmailSides(o).map((h) => `<div class="preview-page free">${renderDesign({ ...o.design, html: h }, values)}</div>`).join('')}</div>
+    <div class="row-gap">
+      <label class="check"><input type="radio" name="who" value="new" checked data-who> Not sent yet (${notSent.length})</label>
+      <label class="check"><input type="radio" name="who" value="all" data-who> Everyone with email (${withEmail.length})</label>
+    </div>
+    ${withEmail.length ? `<div class="send-table-wrap"><table class="items send-table"><thead><tr><th>Household</th><th>To</th><th>Greeting</th></tr></thead><tbody>
+      ${withEmail.map(({ h, t }) => sendRow(h, t)).join('')}</tbody></table></div>` : ''}
+    <div data-progress hidden class="notice"></div>`, {
+    form: 'card-emails', wide: true,
+    foot: `<div class="left-actions"><button type="button" class="btn" data-action="test-card-email">Send a test to me</button></div>
+      <div class="right"><button type="button" class="btn" data-action="close">Close</button><button class="btn primary">Send</button></div>`,
+  });
+  syncSendRows();
+}
+
+const cardEmailWords = (form) => ({ subject: form.elements.subject.value.trim(), message: form.elements.message.value.trim() });
+
+async function testCardEmail(el) {
+  const form = el.closest('form');
+  const words = cardEmailWords(form);
+  if (!words.subject) { form.elements.subject.focus(); return modalError('Give the email a subject.'); }
+  const o = state.occ.occasion;
+  const row = form.querySelector('[data-send-row]');
+  const h = row ? hhById().get(row.dataset.sendRow) : null;
+  const greeting = h ? greetingFor(h, inviteGreetStyle(o)) : 'Friend';
+  const values = fieldValues({ occasion: o, greeting, fromName: fromName(), note: h ? tagMap().get(h.id)?.note : '' });
+  await withBusy(el, async () => {
+    const images = [];
+    for (const side of cardEmailSides(o)) images.push(await cardPicture(o, side, values));
+    const res = await api(`/occasions/${state.occasionId}/card-emails`, { method: 'POST', body: { test: true, ...words, images, greeting } });
+    o.cardEmail = words;
+    toast(`Test sent to ${res.sentTo}`);
+  });
+  return undefined;
+}
+
+async function sendCardEmails(form) {
+  const words = cardEmailWords(form);
+  if (!words.subject) { form.elements.subject.focus(); return modalError('Give the email a subject.'); }
+  const byId = hhById();
+  const tags = tagMap();
+  const rows = [...modal.querySelectorAll('[data-send-row]')].filter((r) => !r.hidden);
+  if (!rows.length) return modalError('Nobody to send to.');
+  if (!await askConfirm({ title: 'Email cards?', text: `Email the card to ${plural(rows.length, 'household')} now.`, ok: 'Send' })) return undefined;
+  const chosen = rows.map((row) => {
+    const h = byId.get(row.dataset.sendRow);
+    const sel = row.querySelector('[data-greeting]');
+    return [h.id, sel.value === 'to' ? sel.selectedOptions[0].dataset.text : greetingFor(h, sel.value)];
+  });
+  const o = state.occ.occasion;
+  const sides = cardEmailSides(o);
+  const prog = modal.querySelector('[data-progress]');
+  prog.hidden = false;
+  const results = [];
+  await withBusy(form.querySelector('.btn.primary'), async () => {
+    // Sides that are the same for everyone are made once.
+    prog.textContent = 'Making the card pictures…';
+    const everyone = fieldValues({ occasion: o, greeting: '', fromName: fromName() });
+    const shared = [];
+    for (const side of sides) shared.push(personalSide(side) ? null : await cardPicture(o, side, everyone));
+    let made = 0;
+    for (let i = 0; i < chosen.length; i += INVITE_BATCH) {
+      const batch = chosen.slice(i, i + INVITE_BATCH);
+      const images = {};
+      if (shared.includes(null)) {
+        for (const [hid, greeting] of batch) {
+          prog.textContent = `Making cards… ${++made} of ${chosen.length}`;
+          const values = fieldValues({ occasion: o, greeting, fromName: fromName(), note: tags.get(hid)?.note });
+          images[hid] = [];
+          for (const [k, side] of sides.entries()) images[hid].push(shared[k] ?? await cardPicture(o, side, values));
+        }
+      }
+      prog.textContent = `Sending… ${Math.min(i, chosen.length)} of ${chosen.length}`;
+      const res = await api(`/occasions/${state.occasionId}/card-emails`, {
+        method: 'POST',
+        body: {
+          ...words,
+          householdIds: batch.map(([id]) => id),
+          greetings: Object.fromEntries(batch),
+          ...(shared.includes(null) ? { images } : { shared }),
+        },
+      });
+      results.push(...res.results);
+    }
+  });
+  await openOccasion(state.occasionId);
+  await refreshOccasions();
+  const sent = results.filter((r) => r.status === 'sent').length;
+  const problems = results.filter((r) => r.status !== 'sent');
+  prog.innerHTML = `<div><b>${plural(sent, 'email')} sent.</b>${problems.length ? `<ul class="small">${problems.map((r) => `<li>${esc(byId.get(r.householdId)?.labelName ?? '?')}: ${esc(r.reason)}</li>`).join('')}</ul>` : ''}</div>`;
+  render();
+  return undefined;
+}
+
 // ---------- admin: everyone's accounts ----------
 // Only for admins (the user pool's "admin" group); the API checks too. Explanations are on the help page.
 let adminUsers = null; // null while loading
@@ -4244,6 +4409,8 @@ document.addEventListener('click', async (e) => {
       });
       break;
     case 'invites': invitesModal(); break;
+    case 'card-emails': cardEmailsModal(); break;
+    case 'test-card-email': await testCardEmail(el); break;
     case 'design': designModal(); break;
     case 'design-from-edit': await saveOccasion(el.closest('form'), { thenDesign: true }); break;
     case 'delete-custom-design': {
@@ -4388,6 +4555,7 @@ document.addEventListener('submit', async (e) => {
   if (kind.startsWith('occasion-')) return saveOccasion(form);
   if (kind === 'print') return runPrint(form);
   if (kind === 'invites') return sendInvites(form);
+  if (kind === 'card-emails') return sendCardEmails(form);
   if (kind === 'design') return saveDesign(form);
   if (kind === 'import') return runImport(form.querySelector('[data-import-go]'));
   if (kind === 'share') return addShare(form);
