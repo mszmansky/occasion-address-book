@@ -236,6 +236,7 @@ function parseProfile(b, current) {
   const p = b.print ?? {};
   const off = (v, field, cur) => (v === undefined ? cur : num(v, field, { min: -1, max: 1 }) ?? 0);
   const cp = current.print ?? PROFILE_DEFAULTS.print;
+  const turnOf = (v) => { if (!['none', 'right', 'left'].includes(v)) throw new HttpError(400, 'Envelope feed must be none, right or left'); return v; };
   return {
     firstName: b.firstName === undefined ? current.firstName : str(b.firstName, 'First name', { max: 60 }) ?? '',
     lastName: b.lastName === undefined ? current.lastName : str(b.lastName, 'Last name', { max: 60 }) ?? '',
@@ -247,6 +248,8 @@ function parseProfile(b, current) {
       labelOffsetY: off(p.labelOffsetY, 'Label offset (down)', cp.labelOffsetY),
       envelopeOffsetX: off(p.envelopeOffsetX, 'Envelope offset (across)', cp.envelopeOffsetX),
       envelopeOffsetY: off(p.envelopeOffsetY, 'Envelope offset (down)', cp.envelopeOffsetY),
+      // Printers that feed envelopes short edge first print them a quarter turn right or left.
+      envelopeTurn: p.envelopeTurn === undefined ? cp.envelopeTurn ?? 'none' : turnOf(p.envelopeTurn),
       // The envelope sizes offered when printing (keys of ENVELOPES in the app's print-core).
       envelopes: p.envelopes === undefined ? cp.envelopes : parseSizes(p.envelopes, 'Envelope sizes'),
       labels: p.labels === undefined ? cp.labels : parseSizes(p.labels, 'Label sizes'),

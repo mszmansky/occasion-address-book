@@ -77,3 +77,16 @@ test('every label sheet fits on Letter paper, and big labels cap the text size',
   assert.deepEqual(usedLabels(), ['avery5160', 'avery5195']);
   assert.deepEqual(usedLabels(['avery5167', 'avery5161', 'x']), ['avery5161', 'avery5167']);
 });
+
+test('envelopes fed short edge first: a tall page with everything a quarter turn', () => {
+  const item = [{ to: ['The Smiths', '12 Oak St', 'Troy, MI  48083'], ret: ['Mike'] }];
+  const right = envelopesHtml(item, { envelope: 'a7', turn: 'right' });
+  assert.deepEqual(right.pageSize, [5.25, 7.25]);
+  assert.match(right.css, /@page \{ size: 5.25in 7.25in; margin: 0; \}/);
+  assert.match(right.css, /\.env \{ position: absolute; left: 0; top: 0; width: 7.25in; height: 5.25in; transform-origin: 0 0; \}/);
+  assert.match(right.body, /<div class="env" style="transform:translate\(5.25in,0\) rotate\(90deg\)">.*class="txt to" style="left:2.85in;top:2.1in;.*<\/div>\s*<\/section>/s);
+  assert.match(envelopesHtml(item, { envelope: 'a7', turn: 'left' }).body, /transform:translate\(0,7.25in\) rotate\(-90deg\)/);
+  const flat = envelopesHtml(item, { envelope: 'a7' });
+  assert.deepEqual(flat.pageSize, [7.25, 5.25]);
+  assert.ok(!flat.body.includes('class="env"'));
+});

@@ -2502,7 +2502,7 @@ async function runPrint(form) {
   const print = state.me?.profile?.print ?? {};
   const outline = f.outline.checked;
   const labelOpts = { offsetX: print.labelOffsetX ?? 0, offsetY: print.labelOffsetY ?? 0, outline };
-  const envOpts = { envelope: media, offsetX: print.envelopeOffsetX ?? 0, offsetY: print.envelopeOffsetY ?? 0, outline };
+  const envOpts = { envelope: media, offsetX: print.envelopeOffsetX ?? 0, offsetY: print.envelopeOffsetY ?? 0, outline, turn: print.envelopeTurn };
   let pages;
   let households = [];
   let fontHref = '';
@@ -3954,6 +3954,7 @@ function printerTab() {
     <fieldset class="stack"><legend>Envelopes</legend>
       ${sizeList(ENVELOPES, ENVELOPE_GROUPS, usedEnv, 'useEnvelope', / envelopes/)}
       <div class="grid-2">${off('envelopeOffsetX', 'Across', pr.envelopeOffsetX)}${off('envelopeOffsetY', 'Down', pr.envelopeOffsetY)}</div>
+      <label>Envelope feeds<select name="envelopeTurn">${[['none', 'Long edge first (not turned)'], ['right', 'Short edge first (turned right)'], ['left', 'Short edge first (turned left)']].map(([k, l]) => `<option value="${k}" ${(pr.envelopeTurn ?? 'none') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${alignRow('alignEnvelope', usedEnv, ENVELOPES, 'envelopes', 'Envelope')}
     </fieldset>
     <p class="hint">Always print at <b>Actual size / 100%</b>, not "Fit to page".</p>`, { form: 'settings-printer', foot: saveFoot('Save printer settings') });
@@ -3988,7 +3989,7 @@ function readSettings(form, tab) {
   if (tab === 'return') return { returnName: f.returnName.value.trim(), returnAddress: readAddress(form, 'r_') };
   const n = (k) => Number(f[k].value || 0);
   const ticked = (name) => [...form.querySelectorAll(`[name=${name}]:checked`)].map((el) => el.value);
-  return { print: { labelOffsetX: n('labelOffsetX'), labelOffsetY: n('labelOffsetY'), envelopeOffsetX: n('envelopeOffsetX'), envelopeOffsetY: n('envelopeOffsetY'), envelopes: ticked('useEnvelope'), labels: ticked('useLabel') } };
+  return { print: { labelOffsetX: n('labelOffsetX'), labelOffsetY: n('labelOffsetY'), envelopeOffsetX: n('envelopeOffsetX'), envelopeOffsetY: n('envelopeOffsetY'), envelopeTurn: f.envelopeTurn.value, envelopes: ticked('useEnvelope'), labels: ticked('useLabel') } };
 }
 
 async function changePassword(form) {
@@ -4132,7 +4133,7 @@ async function alignTest(what) {
       return labelSheetsHtml(Array(g.cols * g.rows).fill(renderReturnLabel('plain', sample)), { sheet, offsetX: s.print.labelOffsetX ?? 0, offsetY: s.print.labelOffsetY ?? 0, outline: true });
     })()
     : envelopesHtml([{ to: sample, ret: ret.length ? ret : ['Your Name', '1 Return Street', 'Evergreen Falls, MI  49001'] }], {
-      envelope: modal.querySelector('[name=alignEnvelope]')?.value || 'a7', offsetX: s.print.envelopeOffsetX ?? 0, offsetY: s.print.envelopeOffsetY ?? 0, outline: true,
+      envelope: modal.querySelector('[name=alignEnvelope]')?.value || 'a7', offsetX: s.print.envelopeOffsetX ?? 0, offsetY: s.print.envelopeOffsetY ?? 0, outline: true, turn: modal.querySelector('[name=envelopeTurn]')?.value ?? s.print.envelopeTurn,
     });
   await printPages(win, { title: 'Alignment test', css: pages.css, body: pages.body });
 }
