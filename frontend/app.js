@@ -3954,7 +3954,7 @@ function printerTab() {
     <fieldset class="stack"><legend>Envelopes</legend>
       ${sizeList(ENVELOPES, ENVELOPE_GROUPS, usedEnv, 'useEnvelope', / envelopes/)}
       <div class="grid-2">${off('envelopeOffsetX', 'Across', pr.envelopeOffsetX)}${off('envelopeOffsetY', 'Down', pr.envelopeOffsetY)}</div>
-      <label>Envelope feeds<select name="envelopeTurn">${[['none', 'Long edge first (not turned)'], ['right', 'Short edge first (turned right)'], ['left', 'Short edge first (turned left)']].map(([k, l]) => `<option value="${k}" ${(pr.envelopeTurn ?? 'none') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Envelope feeds<select name="envelopeTurn">${[['none', 'Long edge first (not turned)'], ['right', 'Short edge first (seal right)'], ['left', 'Short edge first (seal left)']].map(([k, l]) => `<option value="${k}" ${(pr.envelopeTurn ?? 'none') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${alignRow('alignEnvelope', usedEnv, ENVELOPES, 'envelopes', 'Envelope')}
     </fieldset>
     <p class="hint">Always print at <b>Actual size / 100%</b>, not "Fit to page".</p>`, { form: 'settings-printer', foot: saveFoot('Save printer settings') });
